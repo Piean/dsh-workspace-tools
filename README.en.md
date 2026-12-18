@@ -42,6 +42,20 @@ DSH's original session logs stay in DSH's own session storage. `sessions/index.j
 - **Remove from DSH** only unregisters the workspace. The folder, data folder, memory and linked folders are kept, and the folder can be added again later.
 - **Permanent deletion** first stops and archives sessions, then deletes the workspace folder and everything inside it. Linked user folders are only unlinked; their files are never deleted. Bulk deletion requires a confirmation phrase.
 
+## Install
+
+```sh
+dsh plugin --profile web add dsh-workspace-tools
+```
+
+Or install straight from this repository:
+
+```sh
+dsh plugin --profile web add github:Piean/dsh-workspace-tools
+```
+
+In the desktop app, open **Plugins → Add plugin**, enter `dsh-workspace-tools` and install.
+
 ## Requirements
 
 DeepSeek Harness `0.3.0-rc.3` or a compatible version. No runtime dependencies and no build scripts.

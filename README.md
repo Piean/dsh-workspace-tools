@@ -44,4 +44,18 @@ DSH 原始会话记录仍保存在 DSH 自己的会话存储中；`sessions/inde
 
 ## 安装
 
+```sh
+dsh plugin --profile web add dsh-workspace-tools
+```
+
+也可以直接从仓库安装：
+
+```sh
+dsh plugin --profile web add github:Piean/dsh-workspace-tools
+```
+
+桌面端：打开 **插件 → 添加插件**，输入 `dsh-workspace-tools` 安装。
+
+## 环境要求
+
 需要 DSH `0.3.0-rc.3` 或兼容版本。无运行时依赖，无构建脚本。
