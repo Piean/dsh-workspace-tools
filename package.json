@@ -1,0 +1,57 @@
+{
+  "name": "dsh-workspace-tools",
+  "version": "2.0.1",
+  "description": "Workspace memory, linked folders and safe cleanup for every native DSH workspace / 为每个 DSH 原生工作区补上资料目录、工作区记忆与安全清理",
+  "type": "module",
+  "license": "MIT",
+  "author": "Piean",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Piean/dsh-workspace-tools.git"
+  },
+  "homepage": "https://github.com/Piean/dsh-workspace-tools",
+  "bugs": {
+    "url": "https://github.com/Piean/dsh-workspace-tools/issues"
+  },
+  "keywords": [
+    "dsh",
+    "dsh-plugin",
+    "deepseek-harness",
+    "workspace",
+    "workspace-manager",
+    "memory"
+  ],
+  "exports": {
+    ".": "./index.js",
+    "./client": "./client.js",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg"
+  },
+  "files": [
+    "index.js",
+    "client.js",
+    "cordis.patch.yml",
+    "docs",
+    "locale/*.json",
+    "icon.svg",
+    "README.md",
+    "README.en.md",
+    "LICENSE"
+  ],
+  "engines": {
+    "dsh": "^0.3.0-rc.3"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "immediately": true,
+      "inject": [
+        "@deepseek-ai/dsh-client-ui-workspace",
+        "@deepseek-ai/dsh-client-ui-context-menu"
+      ]
+    }
+  }
+}
