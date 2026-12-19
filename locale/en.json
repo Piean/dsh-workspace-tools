@@ -1,7 +1,7 @@
 {
   "meta": {
     "title": "Workspace manager",
-    "description": "Enhance every native DSH workspace. The workspace `···` menu's **Enhance workspace…** action opens a single-workspace dialog; its data folder is prepared automatically when the dialog opens. Manage linked user folders, workspace memory with a configurable extraction prompt, a session list with bulk DSH archiving, and two delete modes: remove the workspace from DSH while keeping its files, or permanently delete the workspace folder. Settings control the data folder name, auto-initialization, automatic memory loading and automatic memory curation (which uses extra model calls). DSH keeps its own session logs. Linked user folders are only unlinked, never deleted.",
+    "description": "Enhance every native DSH workspace. The workspace `···` menu's **Enhanced configuration…** action opens a single-workspace dialog; its data folder is prepared automatically when the dialog opens. Manage linked user folders, workspace memory with a configurable extraction prompt, a session list with bulk DSH archiving, and two delete modes: remove the workspace from DSH while keeping its files, or permanently delete the workspace folder. Settings control the data folder name, auto-initialization, automatic memory loading, automatic memory curation (which uses extra model calls) and whether recently messaged workspaces and sessions are sorted first. DSH keeps its own session logs. Linked user folders are only unlinked, never deleted.",
     "detail": "docs/DETAIL.md"
   }
 }

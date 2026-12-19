@@ -8,14 +8,14 @@ Enhance native DeepSeek Harness workspaces with a data folder, linked user folde
 
 ## Features
 
-- **Native workspace menu**: every workspace's `···` menu gains **Enhance workspace…**, opening a single-workspace dialog. Its data folder is prepared automatically the first time the dialog opens, so every tab is ready to use.
+- **Native workspace menu**: every workspace's `···` menu gains **Enhanced configuration…**, opening a single-workspace dialog. Its data folder is prepared automatically the first time the dialog opens, so every tab is ready to use.
   - Overview: workspace path, data folder, session count and linked-folder grant status.
   - Linked folders: link several user folders and grant read/write access to the workspace's live sessions. Unlinking leaves the original files untouched.
   - Workspace memory: edit `MEMORY.md` with conflict detection, undo and reload from disk, plus a configurable memory-extraction prompt.
   - Sessions: list every session in the workspace and select several for DSH's official archive.
   - Delete workspace: either remove it from DSH while keeping all files, or permanently delete the workspace folder.
-- **Global entry**: the sidebar **Workspace manager** lists all native DSH workspaces, with search, filters, multi-select, bulk data-folder initialization, bulk archive and bulk permanent deletion.
-- **Settings**: data folder name (default `.dsh`), automatic initialization of newly created workspaces, automatic memory loading and automatic memory curation.
+- **Global entry**: the sidebar **Workspace manager** lists all native DSH workspaces, with search, filters, multi-select, bulk data-folder initialization, bulk archive and bulk permanent deletion. With "Show recently messaged workspaces and sessions first" enabled, lists are ordered by the latest user message.
+- **Settings**: data folder name (default `.dsh`), automatic initialization of newly created workspaces, a toggle for sorting recently messaged workspaces and sessions first, automatic memory loading and automatic memory curation.
 
 Automatic memory curation makes one extra model call after each completed turn and uses additional quota. Every update keeps a history snapshot that can be reviewed and undone.
 

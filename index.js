@@ -18,8 +18,11 @@ export const DEFAULT_SETTINGS = Object.freeze({
   autoInitNewWorkspaces: false,
   autoLoadMemory: true,
   autoBuildMemory: false,
+  recentMessagesFirst: true,
 })
 export const AUTO_MEMORY_DELAY_MS = 6000
+const ACTIVITY_TTL_MS = 15000
+const ACTIVITY_CONCURRENCY = 8
 
 const STORE_VERSION = 1
 const MANIFEST_VERSION = 2
@@ -96,8 +99,9 @@ export function validateSettings(input, current = DEFAULT_SETTINGS) {
     autoInitNewWorkspaces: input.autoInitNewWorkspaces === undefined ? current.autoInitNewWorkspaces : input.autoInitNewWorkspaces,
     autoLoadMemory: input.autoLoadMemory === undefined ? current.autoLoadMemory : input.autoLoadMemory,
     autoBuildMemory: input.autoBuildMemory === undefined ? current.autoBuildMemory : input.autoBuildMemory,
+    recentMessagesFirst: input.recentMessagesFirst === undefined ? current.recentMessagesFirst : input.recentMessagesFirst,
   }
-  for (const key of ['autoInitNewWorkspaces', 'autoLoadMemory', 'autoBuildMemory']) {
+  for (const key of ['autoInitNewWorkspaces', 'autoLoadMemory', 'autoBuildMemory', 'recentMessagesFirst']) {
     if (typeof next[key] !== 'boolean') throw new ManagerError('设置项格式无效', 'workspace-manager/bad-settings')
   }
   return next
@@ -210,6 +214,7 @@ export class WorkspaceManagerHost {
     this.memoryTimers = new Map()
     this.memoryQueues = new Map()
     this.memoryJobs = new Map()
+    this.activityCache = new Map()
     this.disposed = false
     this.queue = Promise.resolve()
     this.loadStoreSync()
@@ -306,6 +311,72 @@ export class WorkspaceManagerHost {
   }
 
   publicSettings() { return { ...this.settings } }
+
+  /** Called from the durable user-message activity event; keeps the first refresh immediate. */
+  noteActivity(sessionId, updatedAt) {
+    if (typeof sessionId !== 'string' || typeof updatedAt !== 'number' || !Number.isFinite(updatedAt)) return
+    this.activityCache.set(sessionId, { at: Date.now(), value: updatedAt })
+  }
+
+  /** Read the canonical latest human-prompt time for one Session, without making it live. */
+  async readLastPromptAt(sessionId) {
+    const query = this.ctx.get('sessionQuery')
+    if (query && typeof query.observeSession === 'function') {
+      let lease
+      try {
+        lease = await query.observeSession(sessionId)
+        const projected = lease.projections?.values?.sessionListMetadata?.lastPromptAt
+        const stated = lease.data?.getState?.('sessionListMetadata')?.value?.lastPromptAt
+        const value = typeof projected === 'number' ? projected : stated
+        if (typeof value === 'number' && Number.isFinite(value)) return value
+      } catch { /* a session that cannot be observed has no known message time */ }
+      finally {
+        try { lease?.[Symbol.dispose]?.() } catch { /* disposal is best-effort */ }
+      }
+    }
+    const live = this.ctx.get('sessions')?.get?.(sessionId)
+    if (live && query && typeof query.getListMetadata === 'function') {
+      try {
+        const metadata = query.getListMetadata(live)
+        if (typeof metadata?.lastPromptAt === 'number' && Number.isFinite(metadata.lastPromptAt)) return metadata.lastPromptAt
+      } catch { /* metadata is optional */ }
+    }
+    return null
+  }
+
+  /** Resolve the latest user-message time for a set of sessions, with a short shared cache. */
+  async sessionActivity(sessionIds) {
+    const result = new Map()
+    if (!this.settings.recentMessagesFirst) return result
+    const ids = [...new Set(Array.isArray(sessionIds) ? sessionIds.filter(id => typeof id === 'string') : [])]
+    if (ids.length === 0) return result
+    const now = Date.now()
+    const pending = ids.filter(id => {
+      const cached = this.activityCache.get(id)
+      return cached === undefined || now - cached.at > ACTIVITY_TTL_MS
+    })
+    for (let offset = 0; offset < pending.length; offset += ACTIVITY_CONCURRENCY) {
+      await Promise.all(pending.slice(offset, offset + ACTIVITY_CONCURRENCY).map(async (id) => {
+        const value = await this.readLastPromptAt(id)
+        this.activityCache.set(id, { at: Date.now(), value })
+      }))
+    }
+    for (const id of ids) result.set(id, this.activityCache.get(id)?.value ?? null)
+    return result
+  }
+
+  /** Newest first by user-message time; sessions without a message keep their relative order at the end. */
+  sortByRecentActivity(items, activities) {
+    return items
+      .map((item, index) => ({ item, index, at: activities?.get(item.sessionId ?? item.workspaceId) ?? null }))
+      .sort((left, right) => {
+        if (left.at !== null && right.at !== null && left.at !== right.at) return right.at - left.at
+        if (left.at !== null && right.at === null) return -1
+        if (left.at === null && right.at !== null) return 1
+        return left.index - right.index
+      })
+      .map(entry => entry.item)
+  }
 
   async scaffold(entity, infoDir) {
     const root = entity.path
@@ -433,6 +504,8 @@ export class WorkspaceManagerHost {
   async viewOf(entity) {
     const entry = this.cache.get(normalizeKey(entity.path))
     const archived = new Set(this.ctx.workspaceRegistry.archivedSessionIds ?? [])
+    const activities = await this.sessionActivity(entity.sessionIds)
+    const activeTimes = [...activities.values()].filter(value => typeof value === 'number')
     const base = {
       workspaceId: entity.id,
       title: entity.title,
@@ -442,6 +515,7 @@ export class WorkspaceManagerHost {
       sessionCount: entity.sessionIds.length,
       archivedSessionCount: entity.sessionIds.filter(id => archived.has(id)).length,
       activeSessionCount: this.activeSessionCount(entity),
+      lastPromptAt: activeTimes.length === 0 ? null : Math.max(...activeTimes),
       folderStatus: typeof entity.status === 'function' ? await entity.status() : 'ok',
     }
     if (entry === undefined) {
@@ -505,7 +579,11 @@ export class WorkspaceManagerHost {
       result.push(view)
       if (view.initialized) await this.syncSessionIndex(entity, this.cache.get(normalizeKey(entity.path)))
     }
-    return { settings: this.publicSettings(), workspaces: result }
+    const activities = new Map(result.map(view => [view.workspaceId, view.lastPromptAt]))
+    return {
+      settings: this.publicSettings(),
+      workspaces: this.settings.recentMessagesFirst ? this.sortByRecentActivity(result, activities) : result,
+    }
   }
 
   async saveSettings(input) {
@@ -752,7 +830,7 @@ export class WorkspaceManagerHost {
       '### 已关联的外部文件夹',
     ]
     if (entry.manifest.links.length === 0) {
-      lines.push('（暂无关联文件夹；用户可以通过原生工作区菜单的“工作区增强…”添加多个关联文件夹。）')
+      lines.push('（暂无关联文件夹；用户可以通过原生工作区菜单的“增强配置…”添加多个关联文件夹。）')
     } else {
       for (const [index, link] of entry.manifest.links.entries()) {
         let available = true
@@ -903,6 +981,7 @@ export class WorkspaceManagerHost {
   async workspaceSessions(entity) {
     const archived = new Set(this.ctx.workspaceRegistry.archivedSessionIds ?? [])
     const agents = this.ctx.get('agents')
+    const activities = await this.sessionActivity(entity.sessionIds)
     const headers = new Map()
     try {
       for (const header of entity.getSessionHeaders?.() ?? []) headers.set(header.id, header)
@@ -935,12 +1014,13 @@ export class WorkspaceManagerHost {
         title: title === undefined ? '' : title.title,
         createdAt: typeof header?.createdAt === 'number' ? header.createdAt : null,
         updatedAt: title?.updatedAt ?? (typeof header?.createdAt === 'number' ? header.createdAt : null),
+        lastPromptAt: activities.get(sessionId) ?? null,
         active: agent !== undefined && agent.status !== 'idle',
         live: agent !== undefined,
         archived: archived.has(sessionId),
       })
     }
-    return sessions
+    return this.settings.recentMessagesFirst ? this.sortByRecentActivity(sessions, activities) : sessions
   }
 
   async listSessions(input = {}) {
@@ -1212,6 +1292,7 @@ export async function apply(ctx) {
     try { host.ensureSessionGrants(session) } catch (error) { ctx.logger?.warn?.('workspace-manager: could not reconcile a new Session: %s', errorText(error)) }
   })
   ctx.on('session/disposed', (session) => { host.releaseSession(session.id) })
+  ctx.on('api-session/activity', (sessionId, updatedAt) => { host.noteActivity(sessionId, updatedAt) })
   ctx.on('agent/pre-step', async (payload, next) => {
     try { host.ensureSessionGrants(payload.agent?.session) } catch (error) { ctx.logger?.warn?.('workspace-manager: pre-step grant reconciliation failed: %s', errorText(error)) }
     return await next()

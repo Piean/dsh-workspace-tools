@@ -9,7 +9,7 @@ It does not introduce a parallel workspace system and never rewrites DSH's own s
 ## Getting started
 
 1. Click **Workspace manager** in the left sidebar to see every DSH workspace.
-2. Click **Manage…** on any workspace, or choose **Enhance workspace…** from the workspace `···` menu, to open the single-workspace dialog.
+2. Click **Manage…** on any workspace, or choose **Enhanced configuration…** from the workspace `···` menu, to open the single-workspace dialog.
 3. The data folder (`.dsh/`) is prepared automatically the first time you open the dialog. All five tabs are then ready to use.
 
 ## The single-workspace dialog
@@ -54,7 +54,7 @@ Permanent deletion requires typing a confirmation phrase (`DELETE` in English, `
 
 ## Global entry
 
-The **Workspace manager** page puts every workspace in one table: search, filter by initialization state, multi-select, then bulk-initialize data folders, bulk-archive, or bulk-delete permanently.
+The **Workspace manager** page puts every workspace in one table: search, filter by initialization state, multi-select, then bulk-initialize data folders, bulk-archive, or bulk-delete permanently. With recent-message ordering enabled, workspaces and sessions with the newest user message appear first.
 
 ## Settings
 
@@ -62,6 +62,7 @@ The **Workspace manager** page puts every workspace in one table: search, filter
 | --- | --- |
 | Data folder name | Defaults to `.dsh`, inside each workspace |
 | Auto-initialize new workspaces | Prepare the data folder as soon as a workspace appears |
+| Recently messaged workspaces and sessions first | Order both lists by the latest user-message time |
 | Load workspace memory automatically | New sessions automatically reference the workspace `MEMORY.md` |
 | Curate workspace memory automatically | One extra model call per turn to fold conclusions into memory |
 

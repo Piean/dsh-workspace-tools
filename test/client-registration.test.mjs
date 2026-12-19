@@ -61,6 +61,8 @@ assert.deepEqual(plugin.inject, ['slots', 'locale', 'layout', 'uiWorkspace', 'co
 assert.equal(dictionaries.namespace, 'workspaceManager')
 assert.equal(dictionaries.value.en.panel, 'Workspace manager')
 assert.equal(dictionaries.value.zh.panel, '工作区管理')
+assert.equal(dictionaries.value.zh['menu.open'], '增强配置…')
+assert.equal(dictionaries.value.en['menu.open'], 'Enhanced configuration…')
 assert.deepEqual(Object.keys(dictionaries.value.en).sort(), Object.keys(dictionaries.value.zh).sort())
 assert.deepEqual(Object.keys(dictionaries.value.en).sort(), Object.keys(dictionaries.value.ja).sort())
 
@@ -69,7 +71,7 @@ for (const key of usedKeys) {
   assert.equal(typeof dictionaries.value.en[key], 'string', `Missing English locale key: ${key}`)
   assert.equal(typeof dictionaries.value.zh[key], 'string', `Missing Chinese locale key: ${key}`)
 }
-for (const key of ['menu.open', 'tab.settings', 'delete.bulkTitle', 'delete.confirmLabel', 'settings.autoBuildWarning', 'archive.stopAndArchive']) {
+for (const key of ['menu.open', 'tab.settings', 'delete.bulkTitle', 'delete.confirmLabel', 'settings.autoBuildWarning', 'settings.recentFirstLabel', 'sessions.lastMessage', 'archive.stopAndArchive']) {
   assert.ok(usedKeys.has(key), `Expected key was not wired: ${key}`)
 }
 assert.ok(!usedKeys.has('dirs.scripts'), 'scripts directory copy must be removed')

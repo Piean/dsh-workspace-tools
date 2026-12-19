@@ -37,12 +37,12 @@ window.__ModuleLoader__.load({
 
     const en = {
       panel: 'Workspace manager',
-      eyebrow: 'Native workspace enhancement',
+      eyebrow: 'Native workspace settings',
       title: 'Workspace manager',
       subtitle: 'Enhance every DSH workspace in place: a configurable data folder, durable memory, linked user folders, official archiving and safe bulk cleanup.',
       refresh: 'Refresh', refreshing: 'Refreshing…', close: 'Close', cancel: 'Cancel', retry: 'Retry', loading: 'Loading…', done: 'Done',
       'tab.workspaces': 'Workspaces', 'tab.settings': 'Settings',
-      'menu.open': 'Enhance workspace…',
+      'menu.open': 'Enhanced configuration…',
       'list.col.workspace': 'Workspace', 'list.col.data': 'Data folder', 'list.col.links': 'Linked folders', 'list.col.sessions': 'Sessions', 'list.col.actions': 'Actions',
       'list.searchPlaceholder': 'Search workspaces by name or path…',
       'filter.all': 'All', 'filter.initialized': 'Initialized', 'filter.uninitialized': 'Not initialized', 'filter.running': 'Running sessions',
@@ -102,7 +102,8 @@ window.__ModuleLoader__.load({
       'settings.storageTitle': 'Workspace data folder', 'settings.storageDesc': 'Each workspace has one data folder inside it. Initialization prepares the items below and keeps any existing files.',
       'settings.infoDirLabel': 'Default folder name', 'settings.infoDirHint': 'A single folder name inside each workspace, for example .dsh. Absolute paths and path separators are not allowed.',
       'settings.infoDirPreview': 'Preview: {path}', 'settings.infoDirNote': 'Changing this name only affects workspaces initialized afterwards. Existing workspaces continue using their recorded folder.',
-      'settings.autoInitLabel': 'Initialize newly created workspaces automatically', 'settings.autoInitHint': 'When on, a new workspace gets its data folder right away. When off, the data folder is prepared the first time you open Enhance workspace for it.',
+      'settings.autoInitLabel': 'Initialize newly created workspaces automatically', 'settings.autoInitHint': 'When on, a new workspace gets its data folder right away. When off, the data folder is prepared the first time you open Enhanced configuration for it.',
+      'settings.recentTitle': 'Recent activity', 'settings.recentFirstLabel': 'Show recently messaged workspaces and sessions first', 'settings.recentFirstHint': 'When on, workspaces and sessions with the latest user message are moved to the top of their lists.',
       'settings.memoryTitle': 'Workspace memory', 'settings.autoLoadLabel': 'Load workspace memory into sessions',
       'settings.autoLoadHint': 'Lets sessions in this workspace use the first 16,000 characters of memory/MEMORY.md as shared context.',
       'settings.autoBuildLabel': 'Curate workspace memory automatically',
@@ -144,7 +145,7 @@ window.__ModuleLoader__.load({
       'sessions.title': 'Sessions in this workspace', 'sessions.description': 'Choose one or more sessions to archive with DSH’s official archive. Archived sessions remain in DSH and can be restored later.',
       'sessions.selectAll': 'Select all unarchived sessions', 'sessions.select': 'Select {title}', 'sessions.untitled': 'Untitled session', 'sessions.active': 'Running', 'sessions.archived': 'Archived',
       'sessions.archiveSelected': 'Archive selected ({count})', 'sessions.archiving': 'Archiving…', 'sessions.empty': 'No sessions in this workspace yet.', 'sessions.loadFailed': 'Could not load sessions',
-      'sessions.archivedDone': 'Archived {count} session(s).', 'sessions.archivedPartial': '{ok} archived, {failed} failed: {details}', 'sessions.noneSelected': 'Select at least one unarchived session.',
+      'sessions.archivedDone': 'Archived {count} session(s).', 'sessions.archivedPartial': '{ok} archived, {failed} failed: {details}', 'sessions.noneSelected': 'Select at least one unarchived session.', 'sessions.lastMessage': 'Last message {time}',
       'sessions.activeConfirm': '{count} selected session(s) are still running. Stop and archive them?', 'sessions.archiveTitle': 'Archive selected sessions', 'sessions.noUnarchived': 'All sessions are already archived.', 'sessions.updated': 'Updated {time}', 'sessions.id': 'ID {id}',
       'remove.dshTitle': 'Remove from DSH', 'remove.dshDesc': 'Removes only this workspace from DSH’s workspace list. Its folder, data folder, memory, linked folders and session records are kept.', 'remove.dshButton': 'Remove from DSH…',
       'remove.dshConfirmTitle': 'Remove this workspace from DSH?', 'remove.dshConfirmBody': '“{name}” will leave DSH’s workspace list. Its folder, data folder, memory and linked folders are not deleted, and you can add the folder again later.', 'remove.dshConfirmButton': 'Remove from DSH', 'remove.dshDone': 'Removed “{name}” from DSH. Its folder and files were kept.',
@@ -166,13 +167,13 @@ window.__ModuleLoader__.load({
     }
 
     const zh = {
-      panel: '工作区管理', eyebrow: '原生工作区增强', title: '工作区增强管理',
-      subtitle: '直接增强每一个 DSH 原生工作区：可配置的资料目录、持久记忆、关联用户文件夹、官方归档与安全的批量清理。',
+      panel: '工作区管理', eyebrow: '原生工作区配置', title: '增强配置',
+      subtitle: '直接配置每一个 DSH 原生工作区：可配置的资料目录、持久记忆、关联用户文件夹、官方归档与安全的批量清理。',
       refresh: '刷新', refreshing: '正在刷新…', close: '关闭', cancel: '取消', retry: '重试', loading: '正在加载…', done: '完成',
-      'tab.workspaces': '工作区列表', 'tab.settings': '设置', 'menu.open': '工作区增强…',
+      'tab.workspaces': '工作区列表', 'tab.settings': '设置', 'menu.open': '增强配置…',
       'list.col.workspace': '工作区', 'list.col.data': '资料目录', 'list.col.links': '关联文件夹', 'list.col.sessions': '会话', 'list.col.actions': '操作',
       'list.searchPlaceholder': '按工作区名称或路径搜索…', 'filter.all': '全部', 'filter.initialized': '已初始化', 'filter.uninitialized': '未初始化', 'filter.running': '有运行中会话',
-      'list.empty': '还没有 DSH 工作区', 'list.emptyHint': '请先在 DSH 侧栏创建工作区，再回到这里增强管理。',
+      'list.empty': '还没有 DSH 工作区', 'list.emptyHint': '请先在 DSH 侧栏创建工作区，再回到这里进行增强配置。',
       'list.noMatches': '没有符合当前搜索或筛选条件的工作区。', 'list.selectAll': '选择所有可见工作区', 'list.select': '选择 {name}',
       'list.manage': '管理…', 'list.initialized': '已初始化', 'list.uninitialized': '未初始化',
       'list.linksSummary': '{count} 个', 'list.linksWarning': '{count} 个 · {missing} 个不可用', 'list.sessionsSummary': '{count} 个',
@@ -204,7 +205,8 @@ window.__ModuleLoader__.load({
       'settings.storageTitle': '工作区资料目录', 'settings.storageDesc': '每个工作区内有一个资料目录。初始化时会准备下面的内容，已有文件会保留。',
       'settings.infoDirLabel': '默认资料目录名称', 'settings.infoDirHint': '每个工作区内单个文件夹名称，例如 .dsh；不允许绝对路径或路径分隔符。',
       'settings.infoDirPreview': '预览：{path}', 'settings.infoDirNote': '修改名称只影响之后新初始化的资料目录；既有工作区继续使用已记录的目录。',
-      'settings.autoInitLabel': '新建工作区时自动初始化资料目录', 'settings.autoInitHint': '开启后，新建工作区会立即准备资料目录；关闭时，会在第一次打开该工作区的“工作区增强”时自动准备。',
+      'settings.autoInitLabel': '新建工作区时自动初始化资料目录', 'settings.autoInitHint': '开启后，新建工作区会立即准备资料目录；关闭时，会在第一次打开该工作区的“增强配置”时自动准备。',
+      'settings.recentTitle': '最近活动', 'settings.recentFirstLabel': '最近发送过消息的工作区和会话排在最前', 'settings.recentFirstHint': '开启后，会按最新一条用户消息的时间，把相关工作区和会话排到列表最前面。',
       'settings.memoryTitle': '工作区记忆', 'settings.autoLoadLabel': '会话自动载入工作区记忆',
       'settings.autoLoadHint': '让该工作区的会话自动参考 memory/MEMORY.md 的前 16,000 个字符。',
       'settings.autoBuildLabel': '自动形成工作区记忆',
@@ -243,7 +245,7 @@ window.__ModuleLoader__.load({
       'sessions.title': '此工作区的会话', 'sessions.description': '可以勾选一个或多个会话，使用 DSH 官方归档。归档后的会话仍保留在 DSH 中，之后可以恢复。',
       'sessions.selectAll': '选择所有未归档会话', 'sessions.select': '选择 {title}', 'sessions.untitled': '未命名会话', 'sessions.active': '进行中', 'sessions.archived': '已归档',
       'sessions.archiveSelected': '归档所选（{count}）', 'sessions.archiving': '正在归档…', 'sessions.empty': '此工作区还没有会话。', 'sessions.loadFailed': '无法加载会话',
-      'sessions.archivedDone': '已归档 {count} 个会话。', 'sessions.archivedPartial': '成功归档 {ok} 个，失败 {failed} 个：{details}', 'sessions.noneSelected': '请先选择要归档的会话。',
+      'sessions.archivedDone': '已归档 {count} 个会话。', 'sessions.archivedPartial': '成功归档 {ok} 个，失败 {failed} 个：{details}', 'sessions.noneSelected': '请先选择要归档的会话。', 'sessions.lastMessage': '最近消息 {time}',
       'sessions.activeConfirm': '所选会话中有 {count} 个正在运行。要停止并归档吗？', 'sessions.archiveTitle': '归档所选会话', 'sessions.noUnarchived': '所有会话均已归档。', 'sessions.updated': '更新于 {time}', 'sessions.id': 'ID {id}',
       'remove.dshTitle': '从 DSH 移除工作区', 'remove.dshDesc': '只从 DSH 的工作区列表移除这个工作区。工作区文件夹、资料目录、记忆、关联文件夹和会话记录都会保留。', 'remove.dshButton': '从 DSH 移除…',
       'remove.dshConfirmTitle': '从 DSH 移除这个工作区？', 'remove.dshConfirmBody': '将从 DSH 工作区列表移除“{name}”。工作区文件夹、资料目录、记忆和关联文件夹不会被删除，之后可以重新添加这个文件夹。', 'remove.dshConfirmButton': '从 DSH 移除', 'remove.dshDone': '已从 DSH 移除“{name}”，文件夹和文件均已保留。',
@@ -688,7 +690,10 @@ window.__ModuleLoader__.load({
       useEffect(() => { void load(false) }, [])
       useEffect(() => subscribeData(() => { void load(true) }), [load])
 
-      const workspaces = data ? data.workspaces : []
+      const workspaces = data ? [...data.workspaces] : []
+      if (data?.settings?.recentMessagesFirst) {
+        workspaces.sort((left, right) => (right.lastPromptAt ?? -1) - (left.lastPromptAt ?? -1))
+      }
       const visible = workspaces.filter(workspace => {
         const normalized = query.trim().toLowerCase()
         if (normalized && !`${workspace.title} ${workspace.path}`.toLowerCase().includes(normalized)) return false
@@ -847,6 +852,10 @@ window.__ModuleLoader__.load({
             h('div', { className: 'wm-settings-grid' },
               h('div', { className: 'wm-setting-block' }, h(Switch, { checked: settingsDraft.autoInitNewWorkspaces, disabled: isBusy, onChange: value => changeDraft({ autoInitNewWorkspaces: value }), label: t('settings.autoInitLabel'), hint: t('settings.autoInitHint') })))),
           h('section', { className: 'wm-panel wm-settings-card' },
+            h('h2', { className: 'wm-section-title' }, h(HistoryGlyph, { size: 17 }), t('settings.recentTitle')),
+            h('div', { className: 'wm-settings-grid', style: { marginTop: '13px' } },
+              h('div', { className: 'wm-setting-block' }, h(Switch, { checked: settingsDraft.recentMessagesFirst, disabled: isBusy, onChange: value => changeDraft({ recentMessagesFirst: value }), label: t('settings.recentFirstLabel'), hint: t('settings.recentFirstHint') })))),
+          h('section', { className: 'wm-panel wm-settings-card' },
             h('h2', { className: 'wm-section-title' }, h(BookGlyph, { size: 17 }), t('settings.memoryTitle')),
             h('div', { className: 'wm-settings-grid', style: { marginTop: '13px' } },
               h('div', { className: 'wm-setting-block' }, h(Switch, { checked: settingsDraft.autoLoadMemory, disabled: isBusy, onChange: value => changeDraft({ autoLoadMemory: value }), label: t('settings.autoLoadLabel'), hint: t('settings.autoLoadHint') })),
@@ -965,7 +974,9 @@ window.__ModuleLoader__.load({
         if (!quiet) setSessionsLoading(true)
         try {
           const data = await api('listSessions', { workspaceId })
-          const rows = Array.isArray(data.sessions) ? data.sessions : []
+          const rows = Array.isArray(data.sessions)
+            ? [...data.sessions].sort((left, right) => (right.lastPromptAt ?? -1) - (left.lastPromptAt ?? -1))
+            : []
           setSessions(rows)
           setSessionSelection(previous => previous.filter(id => rows.some(row => row.sessionId === id && !row.archived)))
           setSessionsError(null)
@@ -1344,7 +1355,9 @@ window.__ModuleLoader__.load({
                   rows.map(item => {
                     const title = item.title || t('sessions.untitled')
                     const checked = sessionSelection.includes(item.sessionId)
-                    const time = formatTime(item.updatedAt || item.createdAt, localeId)
+                    const messageTime = typeof item.lastPromptAt === 'number' ? formatTime(item.lastPromptAt, localeId) : ''
+                    const time = messageTime || formatTime(item.updatedAt || item.createdAt, localeId)
+                    const timeLabel = messageTime ? t('sessions.lastMessage', { time: messageTime }) : (time ? t('sessions.updated', { time }) : '')
                     return h('label', { key: item.sessionId, className: `wm-session-row${item.archived ? ' wm-session-row-archived' : ''}${checked ? ' wm-session-row-selected' : ''}` },
                       h('input', { type: 'checkbox', className: 'wm-checkbox', checked, disabled: item.archived || busy === 'sessions-archive', onChange: () => toggleOne(item.sessionId), 'aria-label': t('sessions.select', { title }) }),
                       h('span', { className: 'wm-session-main' },
@@ -1352,7 +1365,7 @@ window.__ModuleLoader__.load({
                           h('span', { className: 'wm-session-title', title }, title),
                           item.active && h(Badge, { tone: 'warn' }, t('sessions.active')),
                           item.archived && h(Badge, { tone: 'success' }, t('sessions.archived'))),
-                        h('span', { className: 'wm-session-meta' }, `${time ? `${t('sessions.updated', { time })} · ` : ''}${t('sessions.id', { id: shortSessionId(item.sessionId) })}`)))
+                        h('span', { className: 'wm-session-meta' }, `${timeLabel ? `${timeLabel} · ` : ''}${t('sessions.id', { id: shortSessionId(item.sessionId) })}`)))
                   })))
       }
 
