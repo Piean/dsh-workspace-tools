@@ -1,8 +1,6 @@
 # Workspace manager · detailed guide
 
-Everything a native DSH workspace already does stays exactly as it is. This plugin only adds what native workspaces lack: a fixed **data folder**, **memory shared across sessions**, **linked user folders**, and easier **session archiving and workspace removal**.
-
-It does not introduce a parallel workspace system and never rewrites DSH's own session storage. The workspace list, session list and archiving behaviour you see all come from DSH itself.
+This plugin does not create a second workspace system or change DSH's session storage. It adds a fixed **data folder**, durable **workspace memory**, **linked user folders** and **recent-first ordering**; session archiving and workspace deletion still use DSH's own capabilities.
 
 ![Single-workspace dialog: overview, linked folders, workspace memory, sessions and delete workspace](preview-workspace.png)
 

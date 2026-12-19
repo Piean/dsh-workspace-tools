@@ -23,6 +23,8 @@ export const DEFAULT_SETTINGS = Object.freeze({
 export const AUTO_MEMORY_DELAY_MS = 6000
 const ACTIVITY_TTL_MS = 15000
 const ACTIVITY_CONCURRENCY = 8
+const TITLE_TTL_MS = 15000
+const VIEW_TTL_MS = 5000
 
 const STORE_VERSION = 1
 const MANIFEST_VERSION = 2
@@ -215,6 +217,8 @@ export class WorkspaceManagerHost {
     this.memoryQueues = new Map()
     this.memoryJobs = new Map()
     this.activityCache = new Map()
+    this.titleCache = new Map()
+    this.viewCache = new Map()
     this.nativeOrderSignature = null
     this.originalNativeOrder = null
     this.disposed = false
@@ -314,28 +318,25 @@ export class WorkspaceManagerHost {
 
   publicSettings() { return { ...this.settings } }
 
+  invalidateView(workspaceId) {
+    for (const key of [...this.viewCache.keys()]) {
+      if (key.startsWith(`${workspaceId}:`)) this.viewCache.delete(key)
+    }
+  }
+
   /** Called from the durable user-message activity event; keeps the first refresh immediate. */
   noteActivity(sessionId, updatedAt) {
     if (typeof sessionId !== 'string' || typeof updatedAt !== 'number' || !Number.isFinite(updatedAt)) return
     this.activityCache.set(sessionId, { at: Date.now(), value: updatedAt })
   }
 
-  /** Read the canonical latest human-prompt time for one Session, without making it live. */
+  /**
+   * Latest human-prompt time from cheap sources only: the activity event cache
+   * and live Session projection state. Cold log reads are deliberately avoided
+   * here — list pages must never wait on session persistence.
+   */
   async readLastPromptAt(sessionId) {
     const query = this.ctx.get('sessionQuery')
-    if (query && typeof query.observeSession === 'function') {
-      let lease
-      try {
-        lease = await query.observeSession(sessionId)
-        const projected = lease.projections?.values?.sessionListMetadata?.lastPromptAt
-        const stated = lease.data?.getState?.('sessionListMetadata')?.value?.lastPromptAt
-        const value = typeof projected === 'number' ? projected : stated
-        if (typeof value === 'number' && Number.isFinite(value)) return value
-      } catch { /* a session that cannot be observed has no known message time */ }
-      finally {
-        try { lease?.[Symbol.dispose]?.() } catch { /* disposal is best-effort */ }
-      }
-    }
     const live = this.ctx.get('sessions')?.get?.(sessionId)
     if (live && query && typeof query.getListMetadata === 'function') {
       try {
@@ -344,6 +345,36 @@ export class WorkspaceManagerHost {
       } catch { /* metadata is optional */ }
     }
     return null
+  }
+
+  /** Batch title read with a short TTL, so repeated list opens stay cheap. */
+  async readTitleSnapshots(sessionIds) {
+    const result = new Map()
+    const ids = [...new Set(Array.isArray(sessionIds) ? sessionIds.filter(id => typeof id === 'string') : [])]
+    if (ids.length === 0) return result
+    const query = this.ctx.get('sessionQuery')
+    if (!query || typeof query.readTitleSnapshots !== 'function') return result
+    const now = Date.now()
+    const pending = ids.filter(id => {
+      const cached = this.titleCache.get(id)
+      return cached === undefined || now - cached.at > TITLE_TTL_MS
+    })
+    if (pending.length > 0) {
+      try {
+        const results = await query.readTitleSnapshots(pending)
+        for (const item of Array.isArray(results) ? results : []) {
+          const title = item?.status === 'fulfilled' ? item.value?.title : undefined
+          const value = title && typeof title.title === 'string' && title.title.trim() !== ''
+            ? { title: title.title.trim(), updatedAt: typeof title.updatedAt === 'number' ? title.updatedAt : null }
+            : null
+          this.titleCache.set(item.sessionId, { at: Date.now(), value })
+        }
+      } catch (error) {
+        this.ctx.logger?.warn?.('workspace-manager: could not read session titles: %s', errorText(error))
+      }
+    }
+    for (const id of ids) result.set(id, this.titleCache.get(id)?.value ?? null)
+    return result
   }
 
   /** Resolve the latest user-message time for a set of sessions, with a short shared cache. */
@@ -380,7 +411,7 @@ export class WorkspaceManagerHost {
       if (typeof at === 'number') times.set(id, at)
     }
     const order = [...entity.sessionIds].sort((left, right) => (times.get(right) ?? -1) - (times.get(left) ?? -1))
-    return { times, order }
+    return { activities, times, order }
   }
 
   /** Newest first by user-message time; sessions without a message keep their relative order at the end. */
@@ -601,10 +632,10 @@ export class WorkspaceManagerHost {
     } catch { return undefined }
   }
 
-  async viewOf(entity, sessionSortTimes = null, sessionOrder = null) {
+  async viewOf(entity, sessionSortTimes = null, sessionOrder = null, activityTimes = null) {
     const entry = this.cache.get(normalizeKey(entity.path))
     const archived = new Set(this.ctx.workspaceRegistry.archivedSessionIds ?? [])
-    const activities = await this.sessionActivity(entity.sessionIds)
+    const activities = activityTimes instanceof Map ? activityTimes : await this.sessionActivity(entity.sessionIds)
     const activeTimes = [...activities.values()].filter(value => typeof value === 'number')
     const sortTimes = entity.sessionIds
       .map(id => sessionSortTimes?.get(id) ?? activities.get(id))
@@ -629,19 +660,26 @@ export class WorkspaceManagerHost {
         grantFailures: 0, memoryBytes: 0, memoryFile: null, lastAutoMemory: null, memoryJobState: 'idle', lastAutoMemoryError: null,
       }
     }
+    const cacheKey = `${entity.id}:${entry.infoDir}`
+    const cachedView = this.viewCache.get(cacheKey)
+    let memoryBytes = cachedView?.memoryBytes ?? 0
+    let memoryUpdatedAt = cachedView?.memoryUpdatedAt
+    let latest = cachedView?.latest
     const linkViews = []
     for (const link of entry.manifest.links) {
       let status = 'ok'
       try { if (!(await fsp.stat(link.path)).isDirectory()) status = 'missing' } catch { status = 'missing' }
       linkViews.push({ id: link.id, name: link.name, path: link.path, addedAt: link.addedAt, status })
     }
-    let memoryBytes = 0
-    let memoryUpdatedAt
-    try {
-      const info = await fsp.stat(memoryPath(entity.path, entry.infoDir))
-      memoryBytes = info.size
-      memoryUpdatedAt = info.mtime.toISOString()
-    } catch { /* memory file is created lazily */ }
+    if (cachedView === undefined || Date.now() - cachedView.at > VIEW_TTL_MS) {
+      try {
+        const info = await fsp.stat(memoryPath(entity.path, entry.infoDir))
+        memoryBytes = info.size
+        memoryUpdatedAt = info.mtime.toISOString()
+      } catch { /* memory file is created lazily */ }
+      latest = await this.latestHistoryEntry(entity.path, entry.infoDir)
+      this.viewCache.set(cacheKey, { at: Date.now(), memoryBytes, memoryUpdatedAt, latest })
+    }
     const desired = new Set(entry.manifest.links.map(link => link.id))
     const hasUnavailable = linkViews.some(link => link.status !== 'ok')
     let grantedSessionCount = 0
@@ -662,7 +700,6 @@ export class WorkspaceManagerHost {
       try { cwd = this.ctx.get('workingDirectory')?.get(record.session) ?? record.session?.header?.cwd } catch { cwd = record.session?.header?.cwd }
       if (typeof cwd === 'string' && normalizeKey(cwd) === key) grantFailureCount += failures.size
     }
-    const latest = await this.latestHistoryEntry(entity.path, entry.infoDir)
     const job = this.memoryJobs.get(entity.id) ?? { state: 'idle', error: null }
     return {
       ...base, initialized: true, infoDir: entry.infoDir, infoDirPath: path.join(entity.path, entry.infoDir),
@@ -681,14 +718,16 @@ export class WorkspaceManagerHost {
     const entities = this.ctx.workspaceRegistry.list()
     const sessionSortTimes = new Map()
     const sessionOrders = new Map()
+    const activityTimes = new Map()
     for (const entity of entities) {
       const activity = await this.workspaceActivity(entity)
       sessionOrders.set(entity.id, activity.order)
       for (const [id, at] of activity.times) sessionSortTimes.set(id, at)
+      for (const [id, at] of activity.activities) activityTimes.set(id, at)
     }
     const result = []
     for (const entity of entities) {
-      const view = await this.viewOf(entity, sessionSortTimes, sessionOrders.get(entity.id))
+      const view = await this.viewOf(entity, sessionSortTimes, sessionOrders.get(entity.id), activityTimes)
       result.push(view)
       if (view.initialized) await this.syncSessionIndex(entity, this.cache.get(normalizeKey(entity.path)))
     }
@@ -744,6 +783,7 @@ export class WorkspaceManagerHost {
       const manifest = { ...entry.manifest, updatedAt: new Date().toISOString(), links: [...entry.manifest.links, link] }
       await this.writeManifest(entry, manifest)
       this.refreshCacheSync()
+      this.invalidateView(entity.id)
       this.reconcileGrants()
       return await this.viewOf(entity)
     })
@@ -756,6 +796,7 @@ export class WorkspaceManagerHost {
       if (links.length === entry.manifest.links.length) throw new ManagerError('关联目录不存在', 'workspace-manager/link-not-found', 404)
       await this.writeManifest(entry, { ...entry.manifest, updatedAt: new Date().toISOString(), links })
       this.refreshCacheSync()
+      this.invalidateView(entity.id)
       this.reconcileGrants()
       return await this.viewOf(entity)
     })
@@ -791,6 +832,7 @@ export class WorkspaceManagerHost {
         if (before.mtime.toISOString() !== input.expectedUpdatedAt) throw new ManagerError('工作区记忆已被其他会话、自动整理或窗口更新。请重新加载并确认内容后再保存。', 'workspace-manager/memory-conflict', 409)
       }
       await writeFileAtomic(file, input.content)
+      this.invalidateView(entity.id)
       const info = await fsp.stat(file)
       const latest = await this.latestHistoryEntry(entity.path, entry.infoDir)
       return { content: input.content, bytes: Buffer.byteLength(input.content), updatedAt: info.mtime.toISOString(), memoryFile: file, lastAutoMemory: latest === undefined ? null : { id: latest.id, createdAt: latest.createdAt, sessionId: latest.sessionId } }
@@ -808,6 +850,7 @@ export class WorkspaceManagerHost {
       if (current !== latest.after) throw new ManagerError('自动更新之后记忆又被修改，无法安全撤销。请先查看并保留当前内容。', 'workspace-manager/memory-undo-conflict', 409)
       await writeFileAtomic(file, latest.before)
       await fsp.rm(path.join(historyDir(entity.path, entry.infoDir), latest.file), { force: true })
+      this.invalidateView(entity.id)
       const info = await fsp.stat(file)
       return { content: latest.before, bytes: Buffer.byteLength(latest.before), updatedAt: info.mtime.toISOString(), memoryFile: file, lastAutoMemory: null }
     })
@@ -822,6 +865,7 @@ export class WorkspaceManagerHost {
       const manifest = { ...entry.manifest, memoryPrompt: prompt, updatedAt: new Date().toISOString() }
       await this.writeManifest(entry, manifest)
       this.refreshCacheSync()
+      this.invalidateView(entity.id)
       return await this.viewOf(entity)
     })
   }
@@ -1086,6 +1130,7 @@ export class WorkspaceManagerHost {
     const history = { version: 1, id, createdAt: now.toISOString(), sessionId: session.id, reason: 'auto', before, after }
     await writeFileAtomic(path.join(dir, historyFile), `${JSON.stringify(history, null, 2)}\n`)
     await writeFileAtomic(file, after)
+    this.invalidateView(workspaceId)
     try {
       const files = (await fsp.readdir(dir)).filter(name => name.endsWith('.json')).sort()
       for (const old of files.slice(0, Math.max(0, files.length - MAX_HISTORY_FILES))) await fsp.rm(path.join(dir, old), { force: true })
@@ -1101,23 +1146,7 @@ export class WorkspaceManagerHost {
     try {
       for (const header of entity.getSessionHeaders?.() ?? []) headers.set(header.id, header)
     } catch { /* headers are optional metadata */ }
-    const titles = new Map()
-    const query = this.ctx.get('sessionQuery')
-    if (entity.sessionIds.length > 0 && query && typeof query.readTitleSnapshots === 'function') {
-      try {
-        const results = await query.readTitleSnapshots([...entity.sessionIds])
-        for (const item of Array.isArray(results) ? results : []) {
-          if (item && item.status === 'fulfilled') {
-            const title = item.value?.title?.title
-            if (typeof title === 'string' && title.trim() !== '') {
-              titles.set(item.sessionId, { title: title.trim(), updatedAt: item.value.title.updatedAt ?? null })
-            }
-          }
-        }
-      } catch (error) {
-        this.ctx.logger?.warn?.('workspace-manager: could not read session titles: %s', errorText(error))
-      }
-    }
+    const titles = await this.readTitleSnapshots(entity.sessionIds)
     const sessions = []
     for (const sessionId of entity.sessionIds) {
       const header = headers.get(sessionId)

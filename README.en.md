@@ -2,20 +2,16 @@
 
 [中文](README.md)
 
-Enhance native DeepSeek Harness workspaces with a data folder, linked user folders and durable workspace memory — without creating a separate workspace system.
+Adds a data folder, durable memory, linked folders and recent-first ordering to native DSH workspaces — without creating a separate workspace system.
 
 ![Workspace manager page: workspace list, bulk actions and filters](docs/preview.png)
 
 ## Features
 
-- **Native workspace menu**: every workspace's `···` menu gains **Enhanced configuration…**, opening a single-workspace dialog. Its data folder is prepared automatically the first time the dialog opens, so every tab is ready to use.
-  - Overview: workspace path, data folder, session count and linked-folder grant status.
-  - Linked folders: link several user folders and grant read/write access to the workspace's live sessions. Unlinking leaves the original files untouched.
-  - Workspace memory: edit `MEMORY.md` with conflict detection, undo and reload from disk, plus a configurable memory-extraction prompt.
-  - Sessions: list every session in the workspace and select several for DSH's official archive.
-  - Delete workspace: either remove it from DSH while keeping all files, or permanently delete the workspace folder.
-- **Global entry**: the sidebar **Workspace manager** lists all native DSH workspaces, with search, filters, multi-select, bulk data-folder initialization, bulk archive and bulk permanent deletion. With "Show recently messaged workspaces and sessions first" enabled, lists are ordered by the latest user message.
-- **Settings**: data folder name (default `.dsh`), automatic initialization of newly created workspaces, a toggle for sorting recently messaged workspaces and sessions first, automatic memory loading and automatic memory curation.
+- **Per-workspace configuration**: the workspace `···` menu's **Enhanced configuration…** opens a panel for the data folder, linked folders, memory, sessions and deletion.
+- **Recent-first ordering**: when enabled, workspaces and their sessions are ordered by the latest session time; turning it off restores the original order.
+- **Bulk management**: the sidebar **Workspace manager** supports search, filters, multi-select, bulk initialization, archiving and permanent deletion.
+- **Settings**: data folder name, auto-initialization, memory loading and curation, and a recent-first ordering toggle.
 
 Automatic memory curation makes one extra model call after each completed turn and uses additional quota. Every update keeps a history snapshot that can be reviewed and undone.
 

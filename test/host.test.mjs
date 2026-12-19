@@ -32,7 +32,7 @@ try {
   const sessions = []
   const agents = new Map()
   const sessionTitles = new Map()
-  const promptTimes = new Map()
+  let observeCalls = 0
   const grants = []
   const disposed = []
   const failPaths = new Set()
@@ -120,12 +120,8 @@ try {
         return ids.map(sessionId => ({ sessionId, status: 'fulfilled', value: sessionTitles.has(sessionId) ? { session: { id: sessionId }, title: { title: sessionTitles.get(sessionId), updatedAt: 1000 } } : { session: { id: sessionId } } }))
       },
       async observeSession(sessionId) {
-        const at = promptTimes.get(sessionId) ?? null
-        return {
-          projections: { values: { sessionListMetadata: { blank: false, lastPromptAt: at } } },
-          data: { getState: () => ({ value: { blank: false, lastPromptAt: at } }) },
-          [Symbol.dispose]() {},
-        }
+        observeCalls += 1
+        throw new Error('cold observeSession must not be used on list paths')
       },
     },
     workingDirectory: { get: session => session.header.cwd },
@@ -303,10 +299,10 @@ try {
 
   // Recent-message ordering: the newest user message wins in both lists, and
   // the setting restores the original order when switched off.
-  promptTimes.set('sess-beta-2', 3000)
-  promptTimes.set('sess-alpha', 2000)
-  promptTimes.set('sess-gamma', 1000)
   host.activityCache.clear()
+  host.noteActivity('sess-beta-2', 3000)
+  host.noteActivity('sess-alpha', 2000)
+  host.noteActivity('sess-gamma', 1000)
   const ordered = await host.state()
   assert.deepEqual(ordered.workspaces.map(item => item.title), ['Beta', 'Alpha', 'Gamma'])
   assert.deepEqual(registry.list().map(item => item.title), ['Beta', 'Alpha', 'Gamma'])
@@ -314,6 +310,7 @@ try {
   const orderedBeta = await host.listSessions({ workspaceId: beta.id })
   assert.deepEqual(orderedBeta.sessions.map(item => item.sessionId), ['sess-beta-2', 'sess-beta-1'])
   assert.equal(orderedBeta.sessions[0].lastPromptAt, 3000)
+  assert.equal(observeCalls, 0, 'state and listSessions must avoid cold session-log reads')
   await host.saveSettings({ recentMessagesFirst: false })
   const originalOrder = await host.state()
   assert.deepEqual(originalOrder.workspaces.map(item => item.title), ['Alpha', 'Beta', 'Gamma'])
@@ -322,7 +319,6 @@ try {
   assert.deepEqual(originalBeta.sessions.map(item => item.sessionId), ['sess-beta-1', 'sess-beta-2'])
   assert.equal(originalBeta.sessions[0].lastPromptAt, null)
   await host.saveSettings({ recentMessagesFirst: true })
-  promptTimes.clear()
   host.activityCache.clear()
 
   active.add(sessionA.id)
