@@ -424,7 +424,7 @@ window.__ModuleLoader__.load({
 
     function NoticeBanner({ notice, onClose, t }) {
       if (notice === null) return null
-      return h('div', { className: `wm-notice wm-notice-${notice.tone}`, role: notice.tone === 'error' ? 'alert' : 'status' },
+      return h('div', { className: `wm-toast wm-toast-${notice.tone}`, role: notice.tone === 'error' ? 'alert' : 'status' },
         notice.tone === 'success' ? h(CheckGlyph, { size: 16 }) : notice.tone === 'error' ? h(AlertGlyph, { size: 16 }) : h(LinkGlyph, { size: 16 }),
         h('span', null, notice.text),
         h('button', { type: 'button', className: 'wm-notice-close', 'aria-label': t('close'), onClick: onClose }, '×'))
@@ -474,6 +474,12 @@ window.__ModuleLoader__.load({
 .wm-notice-info { border-color: color-mix(in srgb, var(--dsw-alias-brand-primary) 38%, var(--dsw-alias-border-l1)); }
 .wm-notice-close { appearance: none; border: 0; background: transparent; color: inherit; opacity: .75; cursor: pointer; font-size: 18px; line-height: 1; padding: 2px 4px; border-radius: 4px; }
 .wm-notice-close:hover { opacity: 1; }
+.wm-toast { position: fixed; top: 18px; right: 18px; z-index: 1000; display: flex; align-items: center; gap: 9px; width: max-content; max-width: min(440px, calc(100vw - 36px)); margin: 0; padding: 11px 13px; border: 1px solid var(--dsw-alias-border-l1); border-radius: 10px; font-size: 13px; line-height: 1.5; background: var(--dsw-alias-bg-overlay); box-shadow: 0 10px 32px color-mix(in srgb, var(--dsw-alias-label-primary) 22%, transparent); animation: wm-toast-in 160ms ease-out; }
+.wm-toast > span { flex: 1; min-width: 0; }
+.wm-toast-success { border-color: color-mix(in srgb, var(--dsw-alias-state-success-primary) 48%, var(--dsw-alias-border-l1)); color: var(--dsw-alias-state-success-primary); }
+.wm-toast-error { border-color: color-mix(in srgb, var(--dsw-alias-state-error-primary) 48%, var(--dsw-alias-border-l1)); color: var(--dsw-alias-state-error-primary); }
+.wm-toast-info { border-color: color-mix(in srgb, var(--dsw-alias-brand-primary) 45%, var(--dsw-alias-border-l1)); }
+@keyframes wm-toast-in { from { opacity: 0; transform: translateY(-8px); } to { opacity: 1; transform: translateY(0); } }
 .wm-panel { border: 1px solid var(--dsw-alias-border-l1); border-radius: 14px; background: var(--dsw-alias-bg-layer-1); }
 .wm-state { display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 220px; padding: 24px; color: var(--dsw-alias-label-secondary); font-size: 13px; text-align: center; }
 .wm-state .wm-btn { margin-top: 12px; }
@@ -693,7 +699,7 @@ window.__ModuleLoader__.load({
 
       const workspaces = data ? [...data.workspaces] : []
       if (data?.settings?.recentMessagesFirst) {
-        workspaces.sort((left, right) => (right.lastPromptAt ?? -1) - (left.lastPromptAt ?? -1))
+        workspaces.sort((left, right) => (right.sortAt ?? right.lastPromptAt ?? -1) - (left.sortAt ?? left.lastPromptAt ?? -1))
       }
       const visible = workspaces.filter(workspace => {
         const normalized = query.trim().toLowerCase()
@@ -975,7 +981,7 @@ window.__ModuleLoader__.load({
         try {
           const data = await api('listSessions', { workspaceId })
           const rows = Array.isArray(data.sessions)
-            ? [...data.sessions].sort((left, right) => (right.lastPromptAt ?? -1) - (left.lastPromptAt ?? -1))
+            ? [...data.sessions].sort((left, right) => (right.sortAt ?? right.lastPromptAt ?? -1) - (left.sortAt ?? left.lastPromptAt ?? -1))
             : []
           setSessions(rows)
           setSessionSelection(previous => previous.filter(id => rows.some(row => row.sessionId === id && !row.archived)))

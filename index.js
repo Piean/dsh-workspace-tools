@@ -391,7 +391,7 @@ export class WorkspaceManagerHost {
         const current = registry.list().map(workspace => workspace.id)
         if (current.join('|') !== this.originalNativeOrder.join('|')) {
           try {
-            for (let index = 0; index < this.originalNativeOrder.length; index += 1) {
+            for (let index = this.originalNativeOrder.length - 1; index >= 0; index -= 1) {
               const before = index + 1 < this.originalNativeOrder.length ? this.originalNativeOrder[index + 1] : undefined
               await registry.insertBefore(this.originalNativeOrder[index], before)
             }
@@ -406,21 +406,46 @@ export class WorkspaceManagerHost {
     }
     const desired = views.map(view => view.workspaceId)
     if (desired.length === 0) return
-    const signature = desired.join('|')
+    const signature = views.map(view => `${view.workspaceId}:${(view.sessionOrder ?? []).join(',')}`).join('|')
     if (signature === this.nativeOrderSignature) return
     this.nativeOrderSignature = signature
     if (typeof registry?.insertBefore !== 'function') return
     const current = registry.list().map(workspace => workspace.id)
-    if (signature === current.join('|')) return
+    if (desired.join('|') === current.join('|')) return
     if (this.originalNativeOrder === null) this.originalNativeOrder = current
     try {
-      for (let index = 0; index < desired.length; index += 1) {
+      for (let index = desired.length - 1; index >= 0; index -= 1) {
         const before = index + 1 < desired.length ? desired[index + 1] : undefined
         await registry.insertBefore(desired[index], before)
       }
       this.ctx.logger?.info?.('workspace-manager: applied recent-first order to %d native workspace(s)', desired.length)
     } catch (error) {
       this.ctx.logger?.warn?.('workspace-manager: could not apply recent-native workspace order: %s', errorText(error))
+    }
+    await this.applyNativeSessionOrder(views)
+  }
+
+  async applyNativeSessionOrder(views) {
+    const controller = this.ctx.get('workspaceController')
+    if (!controller || typeof controller.insertSessionBefore !== 'function') return
+    for (const view of views) {
+      const order = Array.isArray(view.sessionOrder) ? view.sessionOrder : []
+      if (order.length < 2) continue
+      const entity = this.ctx.workspaceRegistry.get?.(view.workspaceId)
+      const current = Array.isArray(entity?.sessionIds) ? entity.sessionIds : []
+      if (order.join('|') === current.join('|')) continue
+      try {
+        for (let index = order.length - 1; index >= 0; index -= 1) {
+          const before = index + 1 < order.length ? order[index + 1] : undefined
+          await controller.insertSessionBefore({
+            workspaceId: view.workspaceId,
+            sessionId: order[index],
+            ...(before === undefined ? {} : { beforeSessionId: before }),
+          })
+        }
+      } catch (error) {
+        this.ctx.logger?.warn?.('workspace-manager: could not apply recent-native session order: %s', errorText(error))
+      }
     }
   }
 
@@ -429,11 +454,11 @@ export class WorkspaceManagerHost {
     if (!this.settings.recentMessagesFirst) return
     const views = []
     for (const entity of this.ctx.workspaceRegistry.list()) {
-      const activities = await this.sessionActivity(entity.sessionIds)
-      const times = [...activities.values()].filter(value => typeof value === 'number')
-      views.push({ workspaceId: entity.id, lastPromptAt: times.length === 0 ? null : Math.max(...times) })
+      const sessions = await this.workspaceSessions(entity)
+      const times = sessions.map(session => session.sortAt).filter(value => typeof value === 'number')
+      views.push({ workspaceId: entity.id, sortAt: times.length === 0 ? null : Math.max(...times), sessionOrder: sessions.map(session => session.sessionId) })
     }
-    const activities = new Map(views.map(view => [view.workspaceId, view.lastPromptAt]))
+    const activities = new Map(views.map(view => [view.workspaceId, view.sortAt]))
     await this.applyNativeOrder(this.sortByRecentActivity(views, activities))
   }
 
@@ -560,11 +585,14 @@ export class WorkspaceManagerHost {
     } catch { return undefined }
   }
 
-  async viewOf(entity) {
+  async viewOf(entity, sessionSortTimes = null, sessionOrder = null) {
     const entry = this.cache.get(normalizeKey(entity.path))
     const archived = new Set(this.ctx.workspaceRegistry.archivedSessionIds ?? [])
     const activities = await this.sessionActivity(entity.sessionIds)
     const activeTimes = [...activities.values()].filter(value => typeof value === 'number')
+    const sortTimes = entity.sessionIds
+      .map(id => sessionSortTimes?.get(id) ?? activities.get(id))
+      .filter(value => typeof value === 'number')
     const base = {
       workspaceId: entity.id,
       title: entity.title,
@@ -575,6 +603,8 @@ export class WorkspaceManagerHost {
       archivedSessionCount: entity.sessionIds.filter(id => archived.has(id)).length,
       activeSessionCount: this.activeSessionCount(entity),
       lastPromptAt: activeTimes.length === 0 ? null : Math.max(...activeTimes),
+      sortAt: sortTimes.length === 0 ? null : Math.max(...sortTimes),
+      sessionOrder: Array.isArray(sessionOrder) ? [...sessionOrder] : null,
       folderStatus: typeof entity.status === 'function' ? await entity.status() : 'ok',
     }
     if (entry === undefined) {
@@ -632,13 +662,23 @@ export class WorkspaceManagerHost {
   async state() {
     await this.maybeAutoInitAndPurge()
     this.reconcileGrants()
+    const entities = this.ctx.workspaceRegistry.list()
+    const sessionSortTimes = new Map()
+    const sessionOrders = new Map()
+    for (const entity of entities) {
+      const sessions = await this.workspaceSessions(entity)
+      sessionOrders.set(entity.id, sessions.map(session => session.sessionId))
+      for (const session of sessions) {
+        if (typeof session.sortAt === 'number') sessionSortTimes.set(session.sessionId, session.sortAt)
+      }
+    }
     const result = []
-    for (const entity of this.ctx.workspaceRegistry.list()) {
-      const view = await this.viewOf(entity)
+    for (const entity of entities) {
+      const view = await this.viewOf(entity, sessionSortTimes, sessionOrders.get(entity.id))
       result.push(view)
       if (view.initialized) await this.syncSessionIndex(entity, this.cache.get(normalizeKey(entity.path)))
     }
-    const activities = new Map(result.map(view => [view.workspaceId, view.lastPromptAt]))
+    const activities = new Map(result.map(view => [view.workspaceId, view.sortAt]))
     const workspaces = this.settings.recentMessagesFirst ? this.sortByRecentActivity(result, activities) : result
     await this.applyNativeOrder(workspaces)
     return {
@@ -1070,18 +1110,23 @@ export class WorkspaceManagerHost {
       let agent
       try { agent = agents && typeof agents.get === 'function' ? agents.get(sessionId) : undefined } catch { agent = undefined }
       const title = titles.get(sessionId)
+      const updatedAt = title?.updatedAt ?? (typeof header?.createdAt === 'number' ? header.createdAt : null)
+      const promptAt = activities.get(sessionId) ?? null
+      const sortAt = typeof promptAt === 'number' ? promptAt : (typeof updatedAt === 'number' ? updatedAt : null)
       sessions.push({
         sessionId,
         title: title === undefined ? '' : title.title,
         createdAt: typeof header?.createdAt === 'number' ? header.createdAt : null,
-        updatedAt: title?.updatedAt ?? (typeof header?.createdAt === 'number' ? header.createdAt : null),
-        lastPromptAt: activities.get(sessionId) ?? null,
+        updatedAt,
+        lastPromptAt: promptAt,
+        sortAt,
         active: agent !== undefined && agent.status !== 'idle',
         live: agent !== undefined,
         archived: archived.has(sessionId),
       })
     }
-    return this.settings.recentMessagesFirst ? this.sortByRecentActivity(sessions, activities) : sessions
+    const sortTimes = new Map(sessions.map(session => [session.sessionId, session.sortAt]))
+    return this.settings.recentMessagesFirst ? this.sortByRecentActivity(sessions, sortTimes) : sessions
   }
 
   async listSessions(input = {}) {
