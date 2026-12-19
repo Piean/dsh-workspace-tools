@@ -6,7 +6,7 @@ import path from 'node:path'
 import { randomUUID } from 'node:crypto'
 import { WorkspaceManagerHost, validateSettings } from '../index.js'
 
-const base = await fsp.mkdtemp(path.join(os.tmpdir(), 'dsh-workspace-manager-v2-'))
+const base = await fsp.mkdtemp(path.join(os.tmpdir(), 'dsh-workspace-tools-v2-'))
 const stateFile = path.join(base, 'plugin-state', 'settings.json')
 const wait = ms => new Promise(resolve => setTimeout(resolve, ms))
 
