@@ -215,6 +215,8 @@ export class WorkspaceManagerHost {
     this.memoryQueues = new Map()
     this.memoryJobs = new Map()
     this.activityCache = new Map()
+    this.nativeOrderSignature = null
+    this.originalNativeOrder = null
     this.disposed = false
     this.queue = Promise.resolve()
     this.loadStoreSync()
@@ -376,6 +378,63 @@ export class WorkspaceManagerHost {
         return left.index - right.index
       })
       .map(entry => entry.item)
+  }
+
+  /**
+   * Reflect the recent-first order in DSH's native workspace list as well.
+   * Guarded by a signature so reads do not keep rewriting the registry order.
+   */
+  async applyNativeOrder(views) {
+    const registry = this.ctx.workspaceRegistry
+    if (!this.settings.recentMessagesFirst) {
+      if (Array.isArray(this.originalNativeOrder) && typeof registry?.insertBefore === 'function') {
+        const current = registry.list().map(workspace => workspace.id)
+        if (current.join('|') !== this.originalNativeOrder.join('|')) {
+          try {
+            for (let index = 0; index < this.originalNativeOrder.length; index += 1) {
+              const before = index + 1 < this.originalNativeOrder.length ? this.originalNativeOrder[index + 1] : undefined
+              await registry.insertBefore(this.originalNativeOrder[index], before)
+            }
+          } catch (error) {
+            this.ctx.logger?.warn?.('workspace-manager: could not restore native workspace order: %s', errorText(error))
+          }
+        }
+      }
+      this.originalNativeOrder = null
+      this.nativeOrderSignature = null
+      return
+    }
+    const desired = views.map(view => view.workspaceId)
+    if (desired.length === 0) return
+    const signature = desired.join('|')
+    if (signature === this.nativeOrderSignature) return
+    this.nativeOrderSignature = signature
+    if (typeof registry?.insertBefore !== 'function') return
+    const current = registry.list().map(workspace => workspace.id)
+    if (signature === current.join('|')) return
+    if (this.originalNativeOrder === null) this.originalNativeOrder = current
+    try {
+      for (let index = 0; index < desired.length; index += 1) {
+        const before = index + 1 < desired.length ? desired[index + 1] : undefined
+        await registry.insertBefore(desired[index], before)
+      }
+      this.ctx.logger?.info?.('workspace-manager: applied recent-first order to %d native workspace(s)', desired.length)
+    } catch (error) {
+      this.ctx.logger?.warn?.('workspace-manager: could not apply recent-native workspace order: %s', errorText(error))
+    }
+  }
+
+  /** Lightweight recomputation used when a new user message arrives. */
+  async refreshNativeOrder() {
+    if (!this.settings.recentMessagesFirst) return
+    const views = []
+    for (const entity of this.ctx.workspaceRegistry.list()) {
+      const activities = await this.sessionActivity(entity.sessionIds)
+      const times = [...activities.values()].filter(value => typeof value === 'number')
+      views.push({ workspaceId: entity.id, lastPromptAt: times.length === 0 ? null : Math.max(...times) })
+    }
+    const activities = new Map(views.map(view => [view.workspaceId, view.lastPromptAt]))
+    await this.applyNativeOrder(this.sortByRecentActivity(views, activities))
   }
 
   async scaffold(entity, infoDir) {
@@ -580,9 +639,11 @@ export class WorkspaceManagerHost {
       if (view.initialized) await this.syncSessionIndex(entity, this.cache.get(normalizeKey(entity.path)))
     }
     const activities = new Map(result.map(view => [view.workspaceId, view.lastPromptAt]))
+    const workspaces = this.settings.recentMessagesFirst ? this.sortByRecentActivity(result, activities) : result
+    await this.applyNativeOrder(workspaces)
     return {
       settings: this.publicSettings(),
-      workspaces: this.settings.recentMessagesFirst ? this.sortByRecentActivity(result, activities) : result,
+      workspaces,
     }
   }
 
@@ -1292,7 +1353,12 @@ export async function apply(ctx) {
     try { host.ensureSessionGrants(session) } catch (error) { ctx.logger?.warn?.('workspace-manager: could not reconcile a new Session: %s', errorText(error)) }
   })
   ctx.on('session/disposed', (session) => { host.releaseSession(session.id) })
-  ctx.on('api-session/activity', (sessionId, updatedAt) => { host.noteActivity(sessionId, updatedAt) })
+  ctx.on('api-session/activity', (sessionId, updatedAt) => {
+    host.noteActivity(sessionId, updatedAt)
+    void host.refreshNativeOrder().catch(error => {
+      ctx.logger?.warn?.('workspace-manager: recent-native order refresh failed: %s', errorText(error))
+    })
+  })
   ctx.on('agent/pre-step', async (payload, next) => {
     try { host.ensureSessionGrants(payload.agent?.session) } catch (error) { ctx.logger?.warn?.('workspace-manager: pre-step grant reconciliation failed: %s', errorText(error)) }
     return await next()

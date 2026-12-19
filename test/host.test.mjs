@@ -58,6 +58,17 @@ try {
     get: id => workspaces.get(id),
     async create(dir, title) { const canonical = await fsp.realpath(dir); return makeEntity(canonical, title ?? path.basename(canonical)) },
     async delete(id) { return workspaces.delete(id) },
+    async insertBefore(id, beforeId) {
+      const list = [...workspaces.values()]
+      const from = list.findIndex(item => item.id === id)
+      if (from < 0) return []
+      const [moved] = list.splice(from, 1)
+      const target = beforeId === undefined ? list.length : list.findIndex(item => item.id === beforeId)
+      list.splice(target < 0 ? list.length : target, 0, moved)
+      workspaces.clear()
+      for (const item of list) workspaces.set(item.id, item)
+      return list.map(item => item.id)
+    },
     async archiveAllSessions(id) {
       const entity = workspaces.get(id)
       if (!entity) return undefined
@@ -298,6 +309,7 @@ try {
   host.activityCache.clear()
   const ordered = await host.state()
   assert.deepEqual(ordered.workspaces.map(item => item.title), ['Beta', 'Alpha', 'Gamma'])
+  assert.deepEqual(registry.list().map(item => item.title), ['Beta', 'Alpha', 'Gamma'])
   assert.equal(ordered.workspaces[0].lastPromptAt, 3000)
   const orderedBeta = await host.listSessions({ workspaceId: beta.id })
   assert.deepEqual(orderedBeta.sessions.map(item => item.sessionId), ['sess-beta-2', 'sess-beta-1'])
@@ -305,6 +317,7 @@ try {
   await host.saveSettings({ recentMessagesFirst: false })
   const originalOrder = await host.state()
   assert.deepEqual(originalOrder.workspaces.map(item => item.title), ['Alpha', 'Beta', 'Gamma'])
+  assert.deepEqual(registry.list().map(item => item.title), ['Alpha', 'Beta', 'Gamma'])
   const originalBeta = await host.listSessions({ workspaceId: beta.id })
   assert.deepEqual(originalBeta.sessions.map(item => item.sessionId), ['sess-beta-1', 'sess-beta-2'])
   assert.equal(originalBeta.sessions[0].lastPromptAt, null)
