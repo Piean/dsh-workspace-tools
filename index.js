@@ -367,6 +367,22 @@ export class WorkspaceManagerHost {
     return result
   }
 
+  /** Cheap per-workspace activity snapshot used for ordering, without reading full session logs. */
+  async workspaceActivity(entity) {
+    const activities = await this.sessionActivity(entity.sessionIds)
+    const headers = new Map()
+    try {
+      for (const header of entity.getSessionHeaders?.() ?? []) headers.set(header.id, header)
+    } catch { /* headers are optional metadata */ }
+    const times = new Map()
+    for (const id of entity.sessionIds) {
+      const at = activities.get(id) ?? (typeof headers.get(id)?.createdAt === 'number' ? headers.get(id).createdAt : null)
+      if (typeof at === 'number') times.set(id, at)
+    }
+    const order = [...entity.sessionIds].sort((left, right) => (times.get(right) ?? -1) - (times.get(left) ?? -1))
+    return { times, order }
+  }
+
   /** Newest first by user-message time; sessions without a message keep their relative order at the end. */
   sortByRecentActivity(items, activities) {
     return items
@@ -454,9 +470,9 @@ export class WorkspaceManagerHost {
     if (!this.settings.recentMessagesFirst) return
     const views = []
     for (const entity of this.ctx.workspaceRegistry.list()) {
-      const sessions = await this.workspaceSessions(entity)
-      const times = sessions.map(session => session.sortAt).filter(value => typeof value === 'number')
-      views.push({ workspaceId: entity.id, sortAt: times.length === 0 ? null : Math.max(...times), sessionOrder: sessions.map(session => session.sessionId) })
+      const activity = await this.workspaceActivity(entity)
+      const times = [...activity.times.values()]
+      views.push({ workspaceId: entity.id, sortAt: times.length === 0 ? null : Math.max(...times), sessionOrder: activity.order })
     }
     const activities = new Map(views.map(view => [view.workspaceId, view.sortAt]))
     await this.applyNativeOrder(this.sortByRecentActivity(views, activities))
@@ -666,11 +682,9 @@ export class WorkspaceManagerHost {
     const sessionSortTimes = new Map()
     const sessionOrders = new Map()
     for (const entity of entities) {
-      const sessions = await this.workspaceSessions(entity)
-      sessionOrders.set(entity.id, sessions.map(session => session.sessionId))
-      for (const session of sessions) {
-        if (typeof session.sortAt === 'number') sessionSortTimes.set(session.sessionId, session.sortAt)
-      }
+      const activity = await this.workspaceActivity(entity)
+      sessionOrders.set(entity.id, activity.order)
+      for (const [id, at] of activity.times) sessionSortTimes.set(id, at)
     }
     const result = []
     for (const entity of entities) {

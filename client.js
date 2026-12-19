@@ -440,7 +440,7 @@ window.__ModuleLoader__.load({
     }
 
     const CSS = `
-.wm-page { height: 100%; min-height: 0; overflow-y: auto; box-sizing: border-box; color: var(--dsw-alias-label-primary); background: var(--dsw-alias-bg-base); }
+.wm-page { position: relative; height: 100%; min-height: 0; overflow-y: auto; box-sizing: border-box; color: var(--dsw-alias-label-primary); background: var(--dsw-alias-bg-base); }
 .wm-page *, .wm-modal *, .wm-backdrop * { box-sizing: border-box; }
 .wm-shell { max-width: 1180px; margin: 0 auto; padding: 34px clamp(18px, 3.2vw, 44px) 56px; }
 .wm-header { display: flex; align-items: flex-start; justify-content: space-between; gap: 18px; margin-bottom: 18px; flex-wrap: wrap; }
@@ -474,12 +474,12 @@ window.__ModuleLoader__.load({
 .wm-notice-info { border-color: color-mix(in srgb, var(--dsw-alias-brand-primary) 38%, var(--dsw-alias-border-l1)); }
 .wm-notice-close { appearance: none; border: 0; background: transparent; color: inherit; opacity: .75; cursor: pointer; font-size: 18px; line-height: 1; padding: 2px 4px; border-radius: 4px; }
 .wm-notice-close:hover { opacity: 1; }
-.wm-toast { position: fixed; top: 18px; right: 18px; z-index: 1000; display: flex; align-items: center; gap: 9px; width: max-content; max-width: min(440px, calc(100vw - 36px)); margin: 0; padding: 11px 13px; border: 1px solid var(--dsw-alias-border-l1); border-radius: 10px; font-size: 13px; line-height: 1.5; background: var(--dsw-alias-bg-overlay); box-shadow: 0 10px 32px color-mix(in srgb, var(--dsw-alias-label-primary) 22%, transparent); animation: wm-toast-in 160ms ease-out; }
+.wm-toast { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); z-index: 1000; display: flex; align-items: center; gap: 9px; width: max-content; max-width: min(440px, calc(100vw - 36px)); margin: 0; padding: 11px 13px; border: 1px solid var(--dsw-alias-border-l1); border-radius: 10px; font-size: 13px; line-height: 1.5; background: var(--dsw-alias-bg-overlay); box-shadow: 0 10px 32px color-mix(in srgb, var(--dsw-alias-label-primary) 22%, transparent); animation: wm-toast-in 160ms ease-out; }
 .wm-toast > span { flex: 1; min-width: 0; }
 .wm-toast-success { border-color: color-mix(in srgb, var(--dsw-alias-state-success-primary) 48%, var(--dsw-alias-border-l1)); color: var(--dsw-alias-state-success-primary); }
 .wm-toast-error { border-color: color-mix(in srgb, var(--dsw-alias-state-error-primary) 48%, var(--dsw-alias-border-l1)); color: var(--dsw-alias-state-error-primary); }
 .wm-toast-info { border-color: color-mix(in srgb, var(--dsw-alias-brand-primary) 45%, var(--dsw-alias-border-l1)); }
-@keyframes wm-toast-in { from { opacity: 0; transform: translateY(-8px); } to { opacity: 1; transform: translateY(0); } }
+@keyframes wm-toast-in { from { opacity: 0; transform: translate(-50%, calc(-50% - 8px)); } to { opacity: 1; transform: translate(-50%, -50%); } }
 .wm-panel { border: 1px solid var(--dsw-alias-border-l1); border-radius: 14px; background: var(--dsw-alias-bg-layer-1); }
 .wm-state { display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 220px; padding: 24px; color: var(--dsw-alias-label-secondary); font-size: 13px; text-align: center; }
 .wm-state .wm-btn { margin-top: 12px; }
@@ -560,7 +560,7 @@ window.__ModuleLoader__.load({
 .wm-settings-footer { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-top: 16px; }
 .wm-backdrop { position: fixed; inset: 0; z-index: 1000; pointer-events: auto; display: flex; align-items: center; justify-content: center; padding: 24px; background: color-mix(in srgb, var(--dsw-alias-bg-base) 68%, transparent); backdrop-filter: blur(4px); }
 .wm-confirm-layer { z-index: 1100; }
-.wm-modal { width: min(920px, calc(100vw - 32px)); max-height: min(860px, calc(100vh - 40px)); display: flex; flex-direction: column; overflow: hidden; border: 1px solid var(--dsw-alias-border-l2); border-radius: 16px; background: var(--dsw-alias-bg-base); color: var(--dsw-alias-label-primary); box-shadow: 0 24px 70px color-mix(in srgb, var(--dsw-alias-label-primary) 25%, transparent); }
+.wm-modal { position: relative; width: min(920px, calc(100vw - 32px)); max-height: min(860px, calc(100vh - 40px)); display: flex; flex-direction: column; overflow: hidden; border: 1px solid var(--dsw-alias-border-l2); border-radius: 16px; background: var(--dsw-alias-bg-base); color: var(--dsw-alias-label-primary); box-shadow: 0 24px 70px color-mix(in srgb, var(--dsw-alias-label-primary) 25%, transparent); }
 .wm-modal-sm { width: min(620px, calc(100vw - 32px)); }
 .wm-modal-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 14px; padding: 20px 22px 15px; border-bottom: 1px solid var(--dsw-alias-border-l1); }
 .wm-modal-title-wrap { min-width: 0; }
@@ -682,7 +682,14 @@ window.__ModuleLoader__.load({
       const load = useCallback(async (quiet) => {
         if (!quiet) setLoading(true)
         try {
-          const next = await api('state')
+          let next = null
+          for (let attempt = 0; attempt < 2; attempt += 1) {
+            try { next = await api('state'); break }
+            catch (error) {
+              if (attempt === 1 || (error && error.name === 'AbortError')) throw error
+              await new Promise(resolve => setTimeout(resolve, 350))
+            }
+          }
           setData(next)
           setLoadError(null)
           setSelected(previous => previous.filter(id => next.workspaces.some(workspace => workspace.workspaceId === id)))
