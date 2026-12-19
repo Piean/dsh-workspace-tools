@@ -10,6 +10,7 @@ window.__ModuleLoader__.load({
     const MAX_MEMORY_BYTES = 128 * 1024
     const DRAFT_CACHE = new Map()
     const DATA_SUBSCRIBERS = new Set()
+    let STATE_CACHE = null
     let DATA_EPOCH = 0
     let overlayState = null
     const OVERLAY_SUBSCRIBERS = new Set()
@@ -661,8 +662,8 @@ window.__ModuleLoader__.load({
     /* ----------------------------- Global page ----------------------------- */
     function GlobalPage({ t, pickFolder, openWorkspace, localeId }) {
       const [tab, setTab] = useState('workspaces')
-      const [data, setData] = useState(null)
-      const [loading, setLoading] = useState(true)
+      const [data, setData] = useState(() => STATE_CACHE)
+      const [loading, setLoading] = useState(STATE_CACHE === null)
       const [loadError, setLoadError] = useState(null)
       const [selected, setSelected] = useState([])
       const [query, setQuery] = useState('')
@@ -679,29 +680,62 @@ window.__ModuleLoader__.load({
         setSettingsDraft(previous => previous === null || !settingsDirty ? { ...next.settings } : previous)
       }, [settingsDirty])
 
-      const load = useCallback(async (quiet) => {
-        if (!quiet) setLoading(true)
-        try {
-          let next = null
-          for (let attempt = 0; attempt < 2; attempt += 1) {
-            try { next = await api('state'); break }
-            catch (error) {
-              if (attempt === 1 || (error && error.name === 'AbortError')) throw error
-              await new Promise(resolve => setTimeout(resolve, 350))
-            }
-          }
-          setData(next)
-          setLoadError(null)
-          setSelected(previous => previous.filter(id => next.workspaces.some(workspace => workspace.workspaceId === id)))
-          setSettingsDraft(previous => previous === null || !settingsDirty ? { ...next.settings } : previous)
-          return next
-        } catch (error) {
-          setLoadError(errorMessage(error))
-          return null
-        } finally { if (!quiet) setLoading(false) }
-      }, [settingsDirty])
+      const dataRef = useRef(data)
+      dataRef.current = data
+      const inflightRef = useRef(null)
+      const retryRef = useRef({ timer: null, attempt: 0, alive: true })
+      const loadRef = useRef(null)
 
-      useEffect(() => { void load(false) }, [])
+      const load = useCallback(async (quiet) => {
+        if (inflightRef.current !== null) return inflightRef.current
+        if (!quiet) setLoading(true)
+        const run = (async () => {
+          try {
+            let next = null
+            let lastError = null
+            for (let attempt = 0; attempt < 2; attempt += 1) {
+              try { next = await api('state'); break }
+              catch (error) { lastError = error; if (error && error.name === 'AbortError') break; if (attempt === 0) await new Promise(resolve => setTimeout(resolve, 250)) }
+            }
+            if (next === null) throw lastError ?? new Error('state unavailable')
+            retryRef.current.attempt = 0
+            STATE_CACHE = next
+            dataRef.current = next
+            setData(next)
+            setLoadError(null)
+            setSelected(previous => previous.filter(id => next.workspaces.some(workspace => workspace.workspaceId === id)))
+            setSettingsDraft(previous => previous === null || !settingsDirty ? { ...next.settings } : previous)
+            return next
+          } catch (error) {
+            if (dataRef.current === null) {
+              // First paint: never surface an error page for a brief startup hiccup.
+              // Kick the request again shortly; the loading view stays on screen until it succeeds.
+              const retry = retryRef.current
+              if (retry.alive && retry.timer === null) {
+                const delay = Math.min(4000, 250 * 2 ** Math.min(retry.attempt, 4))
+                retry.attempt += 1
+                retry.timer = setTimeout(() => { retry.timer = null; if (retry.alive && loadRef.current) void loadRef.current(true) }, delay)
+              }
+            } else {
+              setLoadError(errorMessage(error))
+            }
+            return null
+          } finally { if (!quiet) setLoading(false) }
+        })()
+        inflightRef.current = run
+        try { return await run } finally { if (inflightRef.current === run) inflightRef.current = null }
+      }, [settingsDirty])
+      loadRef.current = load
+
+      useEffect(() => {
+        const retry = retryRef.current
+        retry.alive = true
+        void load(false)
+        return () => {
+          retry.alive = false
+          if (retry.timer !== null) { clearTimeout(retry.timer); retry.timer = null }
+        }
+      }, [])
       useEffect(() => subscribeData(() => { void load(true) }), [load])
 
       const workspaces = data ? [...data.workspaces] : []
@@ -775,7 +809,9 @@ window.__ModuleLoader__.load({
         setBusy('settings')
         try {
           const next = await api('saveSettings', { settings: settingsDraft })
-          setData({ settings: next.settings, workspaces: next.workspaces })
+          STATE_CACHE = { settings: next.settings, workspaces: next.workspaces }
+          dataRef.current = STATE_CACHE
+          setData(STATE_CACHE)
           setSettingsDraft({ ...next.settings })
           setSettingsDirty(false)
           notify('success', t('toast.savedSettings'))
@@ -788,10 +824,7 @@ window.__ModuleLoader__.load({
       }
 
       const renderWorkspaces = () => {
-        if (loading && data === null) return h('div', { className: 'wm-panel wm-state' }, t('loading'))
-        if (loadError !== null && data === null) return h('div', { className: 'wm-panel wm-state', role: 'alert' },
-          h('div', { className: 'wm-state-title' }, t('error.load')), h('div', { style: { maxWidth: '480px', overflowWrap: 'anywhere' } }, loadError),
-          h(Button, { variant: 'primary', disabled: isBusy, busy: busy === 'refresh', onClick: () => { void refresh() } }, t('retry')))
+        if (data === null) return h('div', { className: 'wm-panel wm-state', 'aria-busy': true }, h('div', null, t('loading')), retryHint())
         if (workspaces.length === 0) return h('div', { className: 'wm-panel wm-empty' },
           h('span', { className: 'wm-big-glyph' }, h(FolderGlyph, { size: 25 })), h('h2', null, t('list.empty')), h('p', null, t('list.emptyHint')))
         return h(React.Fragment, null,
@@ -842,6 +875,10 @@ window.__ModuleLoader__.load({
                 })))
         )
       }
+
+      const retryHint = () => retryRef.current.attempt > 0
+        ? h('div', { className: 'wm-inline-hint', style: { marginTop: '8px', opacity: .7, fontSize: '12px' } }, t('loading'))
+        : null
 
       const renderSettings = () => {
         if (!settingsDraft) return h('div', { className: 'wm-panel wm-state' }, t('loading'))
@@ -928,11 +965,16 @@ window.__ModuleLoader__.load({
       const promptDirtyRef = useRef(false)
       const autoInitRef = useRef('')
       const workspaceId = request.workspaceId
+      const stateRef = useRef(null)
+      const modalRetryRef = useRef({ timer: null, attempt: 0, alive: true })
+      const modalLoadRef = useRef(null)
 
       const load = useCallback(async (quiet) => {
         if (!quiet) setLoading(true)
         try {
           const next = await api('state')
+          modalRetryRef.current.attempt = 0
+          stateRef.current = next
           setState(next)
           setLoadError(null)
           if (!promptDirtyRef.current) {
@@ -940,9 +982,26 @@ window.__ModuleLoader__.load({
             setMemoryPrompt(found && typeof found.memoryPrompt === 'string' ? found.memoryPrompt : '')
           }
           return next
-        } catch (error) { setLoadError(errorMessage(error)); return null } finally { if (!quiet) setLoading(false) }
+        } catch (error) {
+          if (stateRef.current === null) {
+            // A brief startup hiccup must not replace the dialog with an error screen.
+            const retry = modalRetryRef.current
+            if (retry.alive && retry.timer === null) {
+              const delay = Math.min(4000, 250 * 2 ** Math.min(retry.attempt, 4))
+              retry.attempt += 1
+              retry.timer = setTimeout(() => { retry.timer = null; if (retry.alive && modalLoadRef.current) void modalLoadRef.current(true) }, delay)
+            }
+          } else setLoadError(errorMessage(error))
+          return null
+        } finally { if (!quiet) setLoading(false) }
       }, [])
+      modalLoadRef.current = load
       useEffect(() => { void load(false) }, [load, workspaceId])
+      useEffect(() => () => {
+        const retry = modalRetryRef.current
+        retry.alive = false
+        if (retry.timer !== null) { clearTimeout(retry.timer); retry.timer = null }
+      }, [])
       useEffect(() => { if (closeRef.current) closeRef.current.focus() }, [loading])
       useEffect(() => {
         const previous = document.activeElement
@@ -1397,8 +1456,7 @@ window.__ModuleLoader__.load({
             h(TrashGlyph, { size: 14 }), t('remove.permanentButton'))))
 
       const renderBody = () => {
-        if (loading && state === null && workspace === undefined) return h('div', { className: 'wm-state' }, t('loading'))
-        if (loadError !== null && state === null) return h('div', { className: 'wm-state', role: 'alert' }, h('div', { className: 'wm-state-title' }, t('error.load')), h('div', null, loadError), h(Button, { variant: 'primary', disabled: isBusy, onClick: () => { void load(false) } }, t('retry')))
+        if (state === null) return h('div', { className: 'wm-state', 'aria-busy': true }, t('loading'))
         if (!workspace) return h('div', { className: 'wm-state', role: 'alert' }, t('error.load'), h(Button, { variant: 'outline', disabled: isBusy, onClick: () => { void load(false) } }, t('retry')))
         if (!workspace.initialized) {
           if (busy === 'init') return h('div', { className: 'wm-state' }, t('modal.initing'))

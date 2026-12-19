@@ -1,6 +1,6 @@
 {
   "name": "dsh-workspace-tools",
-  "version": "2.1.0",
+  "version": "2.1.1",
   "description": "Workspace memory, linked folders, recent-first ordering and safe cleanup for native DSH workspaces / 为 DSH 原生工作区提供记忆、关联文件夹、最近活动排序与安全清理",
   "type": "module",
   "license": "MIT",

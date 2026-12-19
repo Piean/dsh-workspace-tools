@@ -304,6 +304,7 @@ try {
   host.noteActivity('sess-alpha', 2000)
   host.noteActivity('sess-gamma', 1000)
   const ordered = await host.state()
+  await host.orderChain
   assert.deepEqual(ordered.workspaces.map(item => item.title), ['Beta', 'Alpha', 'Gamma'])
   assert.deepEqual(registry.list().map(item => item.title), ['Beta', 'Alpha', 'Gamma'])
   assert.equal(ordered.workspaces[0].lastPromptAt, 3000)
@@ -312,13 +313,16 @@ try {
   assert.equal(orderedBeta.sessions[0].lastPromptAt, 3000)
   assert.equal(observeCalls, 0, 'state and listSessions must avoid cold session-log reads')
   await host.saveSettings({ recentMessagesFirst: false })
+  await host.orderChain
   const originalOrder = await host.state()
+  await host.orderChain
   assert.deepEqual(originalOrder.workspaces.map(item => item.title), ['Alpha', 'Beta', 'Gamma'])
   assert.deepEqual(registry.list().map(item => item.title), ['Alpha', 'Beta', 'Gamma'])
   const originalBeta = await host.listSessions({ workspaceId: beta.id })
   assert.deepEqual(originalBeta.sessions.map(item => item.sessionId), ['sess-beta-1', 'sess-beta-2'])
   assert.equal(originalBeta.sessions[0].lastPromptAt, null)
   await host.saveSettings({ recentMessagesFirst: true })
+  await host.orderChain
   host.activityCache.clear()
 
   active.add(sessionA.id)

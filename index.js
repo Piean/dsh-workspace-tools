@@ -221,6 +221,7 @@ export class WorkspaceManagerHost {
     this.viewCache = new Map()
     this.nativeOrderSignature = null
     this.originalNativeOrder = null
+    this.orderChain = Promise.resolve()
     this.disposed = false
     this.queue = Promise.resolve()
     this.loadStoreSync()
@@ -472,6 +473,21 @@ export class WorkspaceManagerHost {
     await this.applyNativeSessionOrder(views)
   }
 
+  /**
+   * Native order writes are durable registry mutations and can be slow.
+   * Run them after the list response is produced, one batch at a time.
+   */
+  scheduleNativeOrder(views) {
+    const snapshot = views.map(view => ({
+      workspaceId: view.workspaceId,
+      sessionOrder: Array.isArray(view.sessionOrder) ? [...view.sessionOrder] : [],
+    }))
+    this.orderChain = this.orderChain
+      .then(() => this.applyNativeOrder(snapshot))
+      .catch(error => { this.ctx.logger?.warn?.('workspace-manager: native workspace order failed: %s', errorText(error)) })
+    return this.orderChain
+  }
+
   async applyNativeSessionOrder(views) {
     const controller = this.ctx.get('workspaceController')
     if (!controller || typeof controller.insertSessionBefore !== 'function') return
@@ -506,7 +522,7 @@ export class WorkspaceManagerHost {
       views.push({ workspaceId: entity.id, sortAt: times.length === 0 ? null : Math.max(...times), sessionOrder: activity.order })
     }
     const activities = new Map(views.map(view => [view.workspaceId, view.sortAt]))
-    await this.applyNativeOrder(this.sortByRecentActivity(views, activities))
+    await this.scheduleNativeOrder(this.sortByRecentActivity(views, activities))
   }
 
   async scaffold(entity, infoDir) {
@@ -733,7 +749,8 @@ export class WorkspaceManagerHost {
     }
     const activities = new Map(result.map(view => [view.workspaceId, view.sortAt]))
     const workspaces = this.settings.recentMessagesFirst ? this.sortByRecentActivity(result, activities) : result
-    await this.applyNativeOrder(workspaces)
+    // Do not block the list response on durable registry order writes.
+    void this.scheduleNativeOrder(workspaces)
     return {
       settings: this.publicSettings(),
       workspaces,
