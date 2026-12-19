@@ -765,7 +765,6 @@ window.__ModuleLoader__.load({
           setSettingsDraft({ ...next.settings })
           setSettingsDirty(false)
           notify('success', t('toast.savedSettings'))
-          emitDataChanged()
         } catch (error) { setSettingsError(errorMessage(error)) } finally { setBusy('') }
       }
       const changeDraft = patch => {
