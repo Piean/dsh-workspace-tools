@@ -539,12 +539,13 @@ window.__ModuleLoader__.load({
 .wm-notice-info { border-color: color-mix(in srgb, var(--dsw-alias-brand-primary) 38%, var(--dsw-alias-border-l1)); }
 .wm-notice-close { appearance: none; border: 0; background: transparent; color: inherit; opacity: .75; cursor: pointer; font-size: 18px; line-height: 1; padding: 2px 4px; border-radius: 4px; }
 .wm-notice-close:hover { opacity: 1; }
-.wm-toast { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); z-index: 1000; display: flex; align-items: center; gap: 9px; width: max-content; max-width: min(440px, calc(100vw - 36px)); margin: 0; padding: 11px 13px; border: 1px solid var(--dsw-alias-border-l1); border-radius: 10px; font-size: 13px; line-height: 1.5; background: var(--dsw-alias-bg-overlay); box-shadow: 0 10px 32px color-mix(in srgb, var(--dsw-alias-label-primary) 22%, transparent); animation: wm-toast-in 160ms ease-out; }
+.wm-toast-anchor { position: sticky; top: 10px; z-index: 1000; height: 0; }
+.wm-toast { position: absolute; top: 10px; left: 50%; transform: translateX(-50%); z-index: 1000; display: flex; align-items: center; gap: 9px; width: max-content; max-width: min(440px, calc(100% - 32px)); margin: 0; padding: 11px 13px; border: 1px solid var(--dsw-alias-border-l1); border-radius: 10px; font-size: 13px; line-height: 1.5; background: var(--dsw-alias-bg-overlay); box-shadow: 0 10px 32px color-mix(in srgb, var(--dsw-alias-label-primary) 22%, transparent); animation: wm-toast-in 160ms ease-out; }
 .wm-toast > span { flex: 1; min-width: 0; }
 .wm-toast-success { border-color: color-mix(in srgb, var(--dsw-alias-state-success-primary) 48%, var(--dsw-alias-border-l1)); color: var(--dsw-alias-state-success-primary); }
 .wm-toast-error { border-color: color-mix(in srgb, var(--dsw-alias-state-error-primary) 48%, var(--dsw-alias-border-l1)); color: var(--dsw-alias-state-error-primary); }
 .wm-toast-info { border-color: color-mix(in srgb, var(--dsw-alias-brand-primary) 45%, var(--dsw-alias-border-l1)); }
-@keyframes wm-toast-in { from { opacity: 0; transform: translate(-50%, calc(-50% - 8px)); } to { opacity: 1; transform: translate(-50%, -50%); } }
+@keyframes wm-toast-in { from { opacity: 0; transform: translate(-50%, -8px); } to { opacity: 1; transform: translate(-50%, 0); } }
 .wm-panel { border: 1px solid var(--dsw-alias-border-l1); border-radius: 14px; background: var(--dsw-alias-bg-layer-1); }
 .wm-state { display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 220px; padding: 24px; color: var(--dsw-alias-label-secondary); font-size: 13px; text-align: center; }
 .wm-state .wm-btn { margin-top: 12px; }
@@ -1016,7 +1017,7 @@ window.__ModuleLoader__.load({
           h('header', { className: 'wm-header' },
             h('div', { style: { minWidth: '0' } }, h('div', { className: 'wm-eyebrow' }, h(FolderGlyph, { size: 14 }), t('eyebrow')), h('h1', { className: 'wm-title' }, t('title')), h('p', { className: 'wm-subtitle' }, t('subtitle'))),
             h('div', { className: 'wm-header-actions' }, h(Button, { variant: 'outline', disabled: isBusy, busy: busy === 'refresh', onClick: () => { void refresh() } }, busy === 'refresh' ? t('refreshing') : h(React.Fragment, null, h(RefreshGlyph, { size: 15 }), t('refresh'))))),
-          h(NoticeBanner, { notice, onClose: dismiss, t }),
+          h('div', { className: 'wm-toast-anchor' }, h(NoticeBanner, { notice, onClose: dismiss, t })),
           h('div', { className: 'wm-tabs', role: 'tablist' },
             h('button', { type: 'button', role: 'tab', 'aria-selected': tab === 'workspaces', className: `wm-tab${tab === 'workspaces' ? ' wm-tab-active' : ''}`, onClick: () => setTab('workspaces') }, h(FolderGlyph, { size: 15 }), t('tab.workspaces')),
             h('button', { type: 'button', role: 'tab', 'aria-selected': tab === 'settings', className: `wm-tab${tab === 'settings' ? ' wm-tab-active' : ''}`, onClick: () => setTab('settings') }, h(GearGlyph, { size: 15 }), t('tab.settings'), settingsDirty && h('span', { className: 'wm-tab-dot', role: 'status', 'aria-label': t('settings.unsaved') }))),
@@ -1575,11 +1576,12 @@ window.__ModuleLoader__.load({
               h('h2', { id: 'wm-modal-title', className: 'wm-modal-title' }, (workspace && workspace.title) || request.displayTitle || t('panel')),
               h('div', { className: 'wm-path wm-modal-path' }, request.path || (workspace && workspace.path) || '')),
             h('button', { ref: closeRef, type: 'button', className: 'wm-icon-btn', 'aria-label': t('close'), disabled: isBusy, onClick: requestClose }, h(CloseGlyph, { size: 17 }))),
+          h(NoticeBanner, { notice, onClose: dismiss, t }),
           showTabs && h('nav', { className: 'wm-modal-tabs', role: 'tablist' },
             [['overview', 'modal.tab.overview'], ['links', 'modal.tab.links'], ['memory', 'modal.tab.memory'], ['sessions', 'modal.tab.sessions'], ['remove', 'modal.tab.remove']].map(([key, label]) => h('button', {
               key, type: 'button', role: 'tab', 'aria-selected': tab === key, className: `wm-modal-tab${tab === key ? ' wm-modal-tab-active' : ''}`, onClick: () => setTab(key),
             }, t(label)))),
-          h('div', { className: 'wm-modal-body' }, h(NoticeBanner, { notice, onClose: dismiss, t }), renderBody()),
+          h('div', { className: 'wm-modal-body' }, renderBody()),
           workspace && h('footer', { className: 'wm-modal-footer' },
             h(Button, { variant: 'outline', disabled: isBusy, onClick: () => { void load(true) } }, h(RefreshGlyph, { size: 14 }), t('refresh')),
             tab !== 'remove' && h(Button, { variant: 'primary', disabled: isBusy || !initialized, busy: busy === 'open', onClick: () => { void startSession() } }, busy === 'open' ? t('modal.opening') : t('modal.startSession')))))
