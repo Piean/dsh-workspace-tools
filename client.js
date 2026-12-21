@@ -11,6 +11,7 @@ window.__ModuleLoader__.load({
     const DRAFT_CACHE = new Map()
     const DATA_SUBSCRIBERS = new Set()
     let STATE_CACHE = null
+    let LAST_SETTINGS = null
     let DATA_EPOCH = 0
     let overlayState = null
     const OVERLAY_SUBSCRIBERS = new Set()
@@ -99,6 +100,33 @@ window.__ModuleLoader__.load({
       'error.deleteBlocked': 'A deletion safety check did not pass.',
       'error.unregisterPending': 'The folder was deleted, but DSH could not unregister the workspace. This will be retried.',
       'error.internal': 'The workspace manager encountered an unexpected error.',
+      'error.noWorkspaceRoot': 'Choose a workspace root folder in Settings first.',
+      'error.workspaceRootMissing': 'The workspace root folder no longer exists. Choose it again in Settings.',
+      'error.workspaceRootUnreadable': 'Could not access the workspace root folder. Check its permissions.',
+      'error.workspaceRootNotDirectory': 'The workspace root is not a folder. Choose it again in Settings.',
+      'error.badWorkspaceName': 'Enter a valid workspace name. It cannot contain \\ / : * ? " < > | or end with a dot or space.',
+      'error.workspaceNameExists': 'A folder with that name already exists. Choose another workspace name.',
+      'error.workspaceCreateFailed': 'Could not create the workspace folder.',
+      'error.invalidWorkspaceRoot': 'Enter a complete workspace root path, or choose a folder.',
+
+      'settings.createTitle': 'Create workspace by name',
+      'settings.namedCreateLabel': 'Create workspace by name from “Add workspace”',
+      'settings.namedCreateHint': 'When on, clicking DSH’s “Add workspace” opens a naming dialog and creates a matching folder under the workspace root below.',
+      'settings.workspaceRootLabel': 'Workspace root folder',
+      'settings.workspaceRootHint': 'New workspace folders are created inside this folder. Choose an existing folder.',
+      'settings.workspaceRootPick': 'Choose folder…',
+      'settings.workspaceRootPicking': 'Choosing…',
+      'settings.workspaceRootRequired': 'Choose a workspace root folder before enabling named workspace creation.',
+      'settings.workspaceRootInvalid': 'Enter a complete workspace root path.',
+      'newWs.title': 'New workspace',
+      'newWs.description': 'Enter a workspace name. Its folder will be created under the workspace root and opened right away.',
+      'newWs.nameLabel': 'Workspace name',
+      'newWs.namePlaceholder': 'e.g. My project',
+      'newWs.rootLabel': 'Create inside',
+      'newWs.confirm': 'Create workspace',
+      'newWs.creating': 'Creating…',
+      'newWs.cancel': 'Cancel',
+      'newWs.invalidName': 'Enter a valid workspace name.',
       'settings.title': 'Settings', 'settings.subtitle': 'Global defaults for this plugin. Existing initialized workspaces keep their recorded data folder.',
       'settings.storageTitle': 'Workspace data folder', 'settings.storageDesc': 'Each workspace has one data folder inside it. Initialization prepares the items below and keeps any existing files.',
       'settings.infoDirLabel': 'Default folder name', 'settings.infoDirHint': 'A single folder name inside each workspace, for example .dsh. Absolute paths and path separators are not allowed.',
@@ -202,6 +230,32 @@ window.__ModuleLoader__.load({
       'error.badRequest': '请求格式无效。', 'error.archiveFailed': '归档会话失败。', 'error.archiveBeforeDeleteFailed': '归档会话失败，因此未删除工作区文件夹。',
       'error.sessionsActive': '有会话正在运行，不能直接归档。', 'error.deleteFailed': '未能删除工作区文件夹。', 'error.deleteBlocked': '未通过删除安全条件检查。',
       'error.unregisterPending': '文件夹已删除，但注销 DSH 工作区失败，将会重试。', 'error.internal': '工作区管理插件遇到未知错误。',
+      'error.noWorkspaceRoot': '请先在设置中选择工作区根目录。',
+      'error.workspaceRootMissing': '工作区根目录不存在，请在设置中重新选择。',
+      'error.workspaceRootUnreadable': '无法访问工作区根目录，请检查路径和权限。',
+      'error.workspaceRootNotDirectory': '工作区根目录不是文件夹，请在设置中重新选择。',
+      'error.badWorkspaceName': '请输入有效的工作区名称，不能包含 \\ / : * ? " < > | 等字符，也不能以点或空格结尾。',
+      'error.workspaceNameExists': '同名文件夹已存在，请换一个工作区名称。',
+      'error.workspaceCreateFailed': '创建工作区文件夹失败。',
+      'error.invalidWorkspaceRoot': '请输入完整的工作区根目录路径，或选择一个文件夹。',
+      'settings.createTitle': '按名称新建工作区',
+      'settings.namedCreateLabel': '“添加工作区”按名称新建',
+      'settings.namedCreateHint': '开启后，点击 DSH 的“添加工作区”会弹出命名窗口，直接在下面的根目录下创建同名文件夹并注册为工作区。',
+      'settings.workspaceRootLabel': '工作区根目录',
+      'settings.workspaceRootHint': '新建的工作区文件夹都会放在这个文件夹下，请选择一个已有文件夹。',
+      'settings.workspaceRootPick': '选择文件夹…',
+      'settings.workspaceRootPicking': '正在选择…',
+      'settings.workspaceRootRequired': '开启“按名称新建工作区”前，请先选择工作区根目录。',
+      'settings.workspaceRootInvalid': '请输入完整的工作区根目录路径。',
+      'newWs.title': '新建工作区',
+      'newWs.description': '输入工作区名称，将在工作区根目录下创建同名文件夹并立即打开它。',
+      'newWs.nameLabel': '工作区名称',
+      'newWs.namePlaceholder': '例如：我的项目',
+      'newWs.rootLabel': '将创建于',
+      'newWs.confirm': '创建工作区',
+      'newWs.creating': '正在创建…',
+      'newWs.cancel': '取消',
+      'newWs.invalidName': '请输入有效的工作区名称。',
       'settings.title': '设置', 'settings.subtitle': '此插件的全局默认值。已经初始化的既有工作区继续使用各自记录的资料目录，不会被移动。',
       'settings.storageTitle': '工作区资料目录', 'settings.storageDesc': '每个工作区内有一个资料目录。初始化时会准备下面的内容，已有文件会保留。',
       'settings.infoDirLabel': '默认资料目录名称', 'settings.infoDirHint': '每个工作区内单个文件夹名称，例如 .dsh；不允许绝对路径或路径分隔符。',
@@ -308,6 +362,14 @@ window.__ModuleLoader__.load({
       'workspace-manager/delete-blocked': 'error.deleteBlocked',
       'workspace-manager/unregister-pending': 'error.unregisterPending',
       'workspace-manager/internal': 'error.internal',
+      'workspace-manager/no-workspace-root': 'error.noWorkspaceRoot',
+      'workspace-manager/workspace-root-missing': 'error.workspaceRootMissing',
+      'workspace-manager/workspace-root-unreadable': 'error.workspaceRootUnreadable',
+      'workspace-manager/workspace-root-not-directory': 'error.workspaceRootNotDirectory',
+      'workspace-manager/bad-workspace-name': 'error.badWorkspaceName',
+      'workspace-manager/workspace-name-exists': 'error.workspaceNameExists',
+      'workspace-manager/workspace-create-failed': 'error.workspaceCreateFailed',
+      'workspace-manager/invalid-workspace-root': 'error.invalidWorkspaceRoot',
     }
     let ACTIVE_T = key => key
 
@@ -546,6 +608,7 @@ window.__ModuleLoader__.load({
 .wm-setting-block { padding: 14px 15px; border: 1px solid var(--dsw-alias-border-l1); border-radius: 10px; background: var(--dsw-alias-bg-base); }
 .wm-info-dir-row { display: flex; align-items: flex-end; gap: 10px; flex-wrap: wrap; }
 .wm-info-dir-row .wm-field { max-width: 280px; }
+.wm-info-dir-row .wm-field-wide { flex: 1 1 360px; max-width: none; }
 .wm-preview-chip { display: inline-flex; align-items: center; gap: 6px; min-height: 34px; padding: 0 10px; border: 1px dashed var(--dsw-alias-border-l2); border-radius: 8px; color: var(--dsw-alias-label-secondary); font-size: 12px; overflow-wrap: anywhere; }
 .wm-preview-chip code { color: var(--dsw-alias-label-primary); font-family: ui-monospace, SFMono-Regular, Consolas, monospace; }
 .wm-switch-row { display: flex; align-items: center; justify-content: space-between; gap: 16px; cursor: pointer; }
@@ -700,6 +763,7 @@ window.__ModuleLoader__.load({
             if (next === null) throw lastError ?? new Error('state unavailable')
             retryRef.current.attempt = 0
             STATE_CACHE = next
+            LAST_SETTINGS = next.settings
             dataRef.current = next
             setData(next)
             setLoadError(null)
@@ -805,11 +869,13 @@ window.__ModuleLoader__.load({
       const saveSettings = async () => {
         if (!settingsDraft) return
         if (!validInfoDirName(settingsDraft.infoDirName)) { setSettingsError(t('settings.invalidName')); return }
+        if (settingsDraft.namedWorkspaceCreation && String(settingsDraft.workspaceRoot || '').trim() === '') { setSettingsError(t('settings.workspaceRootRequired')); return }
         setSettingsError(null)
         setBusy('settings')
         try {
           const next = await api('saveSettings', { settings: settingsDraft })
           STATE_CACHE = { settings: next.settings, workspaces: next.workspaces }
+          LAST_SETTINGS = next.settings
           dataRef.current = STATE_CACHE
           setData(STATE_CACHE)
           setSettingsDraft({ ...next.settings })
@@ -821,6 +887,13 @@ window.__ModuleLoader__.load({
         setSettingsDraft(previous => ({ ...(previous || {}), ...patch }))
         setSettingsDirty(true)
         setSettingsError(null)
+      }
+      const pickWorkspaceRoot = async () => {
+        setBusy('pick-root')
+        try {
+          const picked = await pickFolder()
+          if (picked) changeDraft({ workspaceRoot: picked })
+        } catch (error) { setSettingsError(`${t('error.pickFailed')}: ${errorMessage(error)}`) } finally { setBusy('') }
       }
 
       const renderWorkspaces = () => {
@@ -905,6 +978,16 @@ window.__ModuleLoader__.load({
             h('h2', { className: 'wm-section-title' }, h(HistoryGlyph, { size: 17 }), t('settings.recentTitle')),
             h('div', { className: 'wm-settings-grid', style: { marginTop: '13px' } },
               h('div', { className: 'wm-setting-block' }, h(Switch, { checked: settingsDraft.recentMessagesFirst, disabled: isBusy, onChange: value => changeDraft({ recentMessagesFirst: value }), label: t('settings.recentFirstLabel'), hint: t('settings.recentFirstHint') })))),
+          h('section', { className: 'wm-panel wm-settings-card' },
+            h('h2', { className: 'wm-section-title' }, h(PlusGlyph, { size: 17 }), t('settings.createTitle')),
+            h('div', { className: 'wm-settings-grid' },
+              h('div', { className: 'wm-setting-block' }, h(Switch, { checked: settingsDraft.namedWorkspaceCreation, disabled: isBusy, onChange: value => changeDraft({ namedWorkspaceCreation: value }), label: t('settings.namedCreateLabel'), hint: t('settings.namedCreateHint') })),
+              h('div', { className: 'wm-setting-block' },
+                h('div', { className: 'wm-info-dir-row' },
+                  h(Field, { label: t('settings.workspaceRootLabel'), htmlFor: 'wm-setting-workspace-root', className: 'wm-field-wide' },
+                    h('input', { id: 'wm-setting-workspace-root', className: 'wm-input wm-path', value: settingsDraft.workspaceRoot || '', disabled: isBusy, placeholder: 'D:\\Workspaces', onChange: event => changeDraft({ workspaceRoot: event.target.value }) })),
+                  h(Button, { variant: 'outline', disabled: isBusy, busy: busy === 'pick-root', onClick: () => { void pickWorkspaceRoot() } }, busy === 'pick-root' ? t('settings.workspaceRootPicking') : t('settings.workspaceRootPick'))),
+                h('p', { className: 'wm-hint' }, t('settings.workspaceRootHint'))))),
           h('section', { className: 'wm-panel wm-settings-card' },
             h('h2', { className: 'wm-section-title' }, h(BookGlyph, { size: 17 }), t('settings.memoryTitle')),
             h('div', { className: 'wm-settings-grid', style: { marginTop: '13px' } },
@@ -1124,8 +1207,10 @@ window.__ModuleLoader__.load({
       const chooseLinkFolder = async () => {
         setLinkError(null)
         await act('pick-link', async () => {
-          try { const picked = await pickFolder(); if (picked) setLinkPath(picked) }
-          catch (error) { setLinkError(`${t('error.pickFailed')}: ${errorMessage(error)}`) }
+          try {
+            const picked = await pickFolder()
+            if (picked) { setLinkName(''); setLinkPath(picked); setLinkForm(true); setLinkError(null) }
+          } catch (error) { notify('error', `${t('error.pickFailed')}: ${errorMessage(error)}`) }
         })
       }
       const addLink = async event => {
@@ -1328,14 +1413,13 @@ window.__ModuleLoader__.load({
         h('div', { className: 'wm-section wm-panel', style: { padding: '15px 16px' } },
           h('div', { className: 'wm-section-head' },
             h('h3', { className: 'wm-section-title' }, h(LinkGlyph, { size: 17 }), t('links.title'), workspace.links.length > 0 && h(Badge, { tone: 'brand' }, workspace.links.length)),
-            h(Button, { variant: 'primary', className: 'wm-btn-sm', disabled: isBusy, 'aria-expanded': linkForm, onClick: () => { setLinkForm(value => !value); setLinkError(null) } }, h(PlusGlyph, { size: 14 }), t('links.add'))),
+            h(Button, { variant: 'primary', className: 'wm-btn-sm', disabled: isBusy, busy: busy === 'pick-link', onClick: () => { void chooseLinkFolder() } }, h(PlusGlyph, { size: 14 }), busy === 'pick-link' ? t('links.pickBusy') : t('links.add'))),
           linkForm && h('div', { className: 'wm-subpanel' },
             h('h4', { className: 'wm-subpanel-title' }, t('links.formTitle')),
             h('form', { onSubmit: addLink },
               h('div', { className: 'wm-form-row' },
                 h(Field, { label: t('links.name'), htmlFor: 'wm-link-name', className: 'wm-field-name', style: { flex: '0 1 170px' } }, h('input', { id: 'wm-link-name', className: 'wm-input', value: linkName, maxLength: 60, disabled: isBusy, placeholder: t('links.namePlaceholder'), onChange: event => { setLinkName(event.target.value); setLinkError(null) } })),
                 h(Field, { label: t('links.path'), htmlFor: 'wm-link-path' }, h('input', { id: 'wm-link-path', className: 'wm-input', value: linkPath, disabled: isBusy, placeholder: t('links.pathPlaceholder'), onChange: event => { setLinkPath(event.target.value); setLinkError(null) } })),
-                h(Button, { variant: 'outline', disabled: isBusy, busy: busy === 'pick-link', onClick: () => { void chooseLinkFolder() } }, busy === 'pick-link' ? t('links.pickBusy') : t('links.pick')),
                 h(Button, { variant: 'primary', type: 'submit', disabled: isBusy, busy: busy === 'add-link' }, busy === 'add-link' ? t('links.linking') : t('links.confirm')),
                 h(Button, { variant: 'ghost', disabled: isBusy, onClick: () => { setLinkForm(false); setLinkError(null) } }, t('links.cancel'))),
               linkError !== null && h('div', { className: 'wm-inline-error', role: 'alert' }, linkError))),
@@ -1614,6 +1698,83 @@ window.__ModuleLoader__.load({
       return `${t('delete.summarySuccess', { count: ok.length, links: ok.reduce((sum, item) => sum + (item.unlinkedCount || 0), 0) })} ${t('delete.summaryPartial', { ok: ok.length, failed: failed.length })}`
     }
 
+    /* ----------------------- Named workspace creation ----------------------- */
+    function CreateWorkspaceDialog({ t, workspaceRoot, onPicked, onCancel }) {
+      const [name, setName] = useState('')
+      const [busy, setBusy] = useState(false)
+      const [error, setError] = useState(null)
+      const inputRef = useRef(null)
+      useEffect(() => { if (inputRef.current) inputRef.current.focus() }, [])
+      const cancel = () => { if (busy) return; onCancel() }
+      useEffect(() => {
+        const onKey = event => { if (event.key === 'Escape' && !busy) { event.preventDefault(); event.stopPropagation(); onCancel() } }
+        window.addEventListener('keydown', onKey, true)
+        return () => window.removeEventListener('keydown', onKey, true)
+      }, [busy])
+      const submit = async event => {
+        if (event) event.preventDefault()
+        const value = name.trim()
+        if (value === '') { setError(t('newWs.invalidName')); return }
+        setError(null); setBusy(true)
+        try {
+          const created = await api('createWorkspaceByName', { name: value })
+          onPicked(created.path)
+        } catch (reason) { setError(errorMessage(reason)); setBusy(false) }
+      }
+      return h('div', { className: 'wm-backdrop wm-confirm-layer', role: 'presentation', onMouseDown: event => { if (event.target === event.currentTarget) cancel() } },
+        h('section', { className: 'wm-modal wm-modal-sm', role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'wm-new-ws-title' },
+          h('header', { className: 'wm-modal-head' },
+            h('div', { className: 'wm-modal-title-wrap' }, h('h2', { id: 'wm-new-ws-title', className: 'wm-modal-title' }, t('newWs.title')))),
+          h('form', { onSubmit: submit },
+            h('div', { className: 'wm-dialog-body' },
+              h('p', { className: 'wm-desc', style: { margin: '0 0 14px' } }, t('newWs.description')),
+              h(Field, { label: t('newWs.nameLabel'), htmlFor: 'wm-new-ws-name' },
+                h('input', { ref: inputRef, id: 'wm-new-ws-name', className: 'wm-input', value: name, maxLength: 80, disabled: busy, placeholder: t('newWs.namePlaceholder'), onChange: event => { setName(event.target.value); setError(null) } })),
+              workspaceRoot && h('p', { className: 'wm-hint', style: { margin: '10px 0 0', overflowWrap: 'anywhere' } }, `${t('newWs.rootLabel')}：`, h('code', null, workspaceRoot)),
+              error !== null && h('div', { className: 'wm-inline-error', role: 'alert', style: { marginTop: '10px' } }, error)),
+            h('footer', { className: 'wm-dialog-footer' },
+              h(Button, { variant: 'outline', disabled: busy, onClick: cancel }, t('newWs.cancel')),
+              h(Button, { variant: 'primary', type: 'submit', busy, disabled: busy }, busy ? t('newWs.creating') : t('newWs.confirm'))))))
+    }
+
+    /**
+     * Occupant of DSH's directory-flow holes. Clicking the native “Add workspace”
+     * opens this instead of the OS folder chooser. With the feature off it simply
+     * delegates to the same native directory picker the shipped occupant uses.
+     */
+    function DirectoryFlowBridge(props) {
+      const { open, pickFolder } = props
+      const armed = useRef(false)
+      const latest = useRef(props)
+      latest.current = props
+      useEffect(() => {
+        if (!open) {
+          armed.current = false
+          if (overlayState !== null && overlayState.kind === 'createWorkspace') setOverlay(null)
+          return
+        }
+        if (armed.current) return
+        armed.current = true
+        void (async () => {
+          let settings = LAST_SETTINGS
+          if (settings === null) {
+            try { const next = await api('state'); LAST_SETTINGS = next.settings; STATE_CACHE = next; settings = next.settings }
+            catch (error) { latest.current.onError(errorMessage(error)); return }
+          }
+          if (settings && settings.namedWorkspaceCreation) {
+            setOverlay({ kind: 'createWorkspace', workspaceRoot: settings.workspaceRoot || '', onPicked: path => latest.current.onPicked(path), onCancel: () => latest.current.onCancel() })
+            return
+          }
+          try {
+            const picked = await pickFolder()
+            if (picked === null || picked === undefined) latest.current.onCancel()
+            else latest.current.onPicked(picked)
+          } catch (error) { latest.current.onError(errorMessage(error)) }
+        })()
+      }, [open])
+      return null
+    }
+
     function OverlayHost({ t, localeId, pickFolder, openWorkspace }) {
       const [state, setState] = useState(overlayState)
       useEffect(() => subscribeOverlay(setState), [])
@@ -1626,6 +1787,12 @@ window.__ModuleLoader__.load({
       } else if (state.kind === 'delete') {
         const onClose = () => setOverlay(state.returnTo || null)
         dialog = h(DeleteDialog, { workspaceIds: state.workspaceIds, t, localeId, onDone: state.onDone, onClose })
+      } else if (state.kind === 'createWorkspace') {
+        dialog = h(CreateWorkspaceDialog, {
+          t, workspaceRoot: state.workspaceRoot,
+          onCancel: () => { setOverlay(null); state.onCancel() },
+          onPicked: path => { setOverlay(null); state.onPicked(path) },
+        })
       }
       if (dialog === null) return null
       return h(React.Fragment, null, h('style', { key: 'styles' }, CSS), dialog)
@@ -1663,6 +1830,12 @@ window.__ModuleLoader__.load({
         ctx.slots.inject('shell.overlay', () => ctx.slots.register({ name: 'shell.overlay', id: 'workspace-manager-overlay', order: 700, locale: NS },
           function WorkspaceManagerGlobalOverlay(props) { return h(Boundary, { title: 'Workspace manager' }, h(OverlayHost, { ...props, localeId, pickFolder, openWorkspace })) }))
         ctx.slots.inject('contextMenu.icon', () => ctx.slots.register({ name: 'contextMenu.icon', key: 'workspaceManager.open' }, WorkspaceMenuIcon))
+        for (const slotName of ['sidebar.workspaces.directoryFlow', 'conversation.hero.workspace.directoryFlow', 'workspace.picker.directoryFlow']) {
+          ctx.slots.inject(slotName, () => ctx.slots.register({ name: slotName, locale: NS, priority: -1 },
+            function WorkspaceToolsDirectoryFlow(props) {
+              return h(Boundary, { title: 'Workspace manager' }, h(DirectoryFlowBridge, { ...props, pickFolder }))
+            }))
+        }
         ctx.effect(() => ctx.contextMenus.register({
           id: 'workspace.manager.enhance', target: 'workspace', order: 280,
           resolve: target => [{

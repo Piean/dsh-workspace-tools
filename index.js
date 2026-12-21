@@ -19,6 +19,8 @@ export const DEFAULT_SETTINGS = Object.freeze({
   autoLoadMemory: true,
   autoBuildMemory: false,
   recentMessagesFirst: true,
+  workspaceRoot: '',
+  namedWorkspaceCreation: false,
 })
 export const AUTO_MEMORY_DELAY_MS = 6000
 const ACTIVITY_TTL_MS = 15000
@@ -92,6 +94,28 @@ function validateInfoDirName(raw) {
   return value
 }
 
+function validateWorkspaceName(raw) {
+  if (typeof raw !== 'string') throw new ManagerError('请输入工作区名称', 'workspace-manager/bad-workspace-name')
+  const value = raw.trim()
+  if (value === '' || value === '.' || value === '..') throw new ManagerError('请输入有效的工作区名称', 'workspace-manager/bad-workspace-name')
+  if (value.length > 80) throw new ManagerError('工作区名称不能超过 80 个字符', 'workspace-manager/bad-workspace-name')
+  if (/[\\/:*?"<>|\u0000-\u001f\u007f]/.test(value) || /[. ]$/.test(value)) {
+    throw new ManagerError('工作区名称不能包含 \\ / : * ? " < > | 等特殊字符，也不能以点或空格结尾', 'workspace-manager/bad-workspace-name')
+  }
+  if (/^(con|prn|aux|nul|com[1-9]|lpt[1-9])(\..*)?$/i.test(value)) {
+    throw new ManagerError('该名称是系统保留名称，请换一个工作区名称', 'workspace-manager/bad-workspace-name')
+  }
+  return value
+}
+
+function validateWorkspaceRoot(raw) {
+  if (typeof raw !== 'string') throw new ManagerError('工作区根目录必须是文本', 'workspace-manager/invalid-workspace-root')
+  const value = raw.trim()
+  if (value.length > 1024) throw new ManagerError('工作区根目录路径过长', 'workspace-manager/invalid-workspace-root')
+  if (value !== '' && !path.isAbsolute(value)) throw new ManagerError('请输入完整的工作区根目录路径', 'workspace-manager/invalid-workspace-root')
+  return value
+}
+
 export function validateSettings(input, current = DEFAULT_SETTINGS) {
   if (input === null || typeof input !== 'object' || Array.isArray(input)) {
     throw new ManagerError('设置格式无效', 'workspace-manager/bad-settings')
@@ -102,8 +126,10 @@ export function validateSettings(input, current = DEFAULT_SETTINGS) {
     autoLoadMemory: input.autoLoadMemory === undefined ? current.autoLoadMemory : input.autoLoadMemory,
     autoBuildMemory: input.autoBuildMemory === undefined ? current.autoBuildMemory : input.autoBuildMemory,
     recentMessagesFirst: input.recentMessagesFirst === undefined ? current.recentMessagesFirst : input.recentMessagesFirst,
+    workspaceRoot: input.workspaceRoot === undefined ? current.workspaceRoot : validateWorkspaceRoot(input.workspaceRoot),
+    namedWorkspaceCreation: input.namedWorkspaceCreation === undefined ? current.namedWorkspaceCreation : input.namedWorkspaceCreation,
   }
-  for (const key of ['autoInitNewWorkspaces', 'autoLoadMemory', 'autoBuildMemory', 'recentMessagesFirst']) {
+  for (const key of ['autoInitNewWorkspaces', 'autoLoadMemory', 'autoBuildMemory', 'recentMessagesFirst', 'namedWorkspaceCreation']) {
     if (typeof next[key] !== 'boolean') throw new ManagerError('设置项格式无效', 'workspace-manager/bad-settings')
   }
   return next
@@ -586,6 +612,34 @@ export class WorkspaceManagerHost {
       await this.syncSessionIndex(entity, this.cache.get(normalizeKey(entity.path)))
       return await this.viewOf(entity)
     })
+  }
+
+  /**
+   * Create one named workspace folder under the configured workspace root.
+   * Returns the absolute path; DSH's own Add workspace flow adopts it from there.
+   */
+  async createWorkspaceByName(input = {}) {
+    const name = validateWorkspaceName(input.name)
+    const root = typeof this.settings.workspaceRoot === 'string' ? this.settings.workspaceRoot.trim() : ''
+    if (root === '') throw new ManagerError('请先在设置中选择工作区根目录', 'workspace-manager/no-workspace-root')
+    let stat
+    try { stat = await fsp.stat(root) } catch (error) {
+      if (error && typeof error === 'object' && error.code === 'ENOENT') throw new ManagerError('工作区根目录不存在，请在设置中重新选择', 'workspace-manager/workspace-root-missing', 409)
+      throw new ManagerError('无法访问工作区根目录，请检查路径和权限', 'workspace-manager/workspace-root-unreadable', 409)
+    }
+    if (!stat.isDirectory()) throw new ManagerError('工作区根目录不是文件夹，请在设置中重新选择', 'workspace-manager/workspace-root-not-directory', 409)
+    const dir = path.join(root, name)
+    if (!isInside(root, dir) || samePath(root, dir)) throw new ManagerError('请输入有效的工作区名称', 'workspace-manager/bad-workspace-name')
+    let exists = false
+    try { await fsp.lstat(dir); exists = true } catch (error) { if (!error || error.code !== 'ENOENT') throw new ManagerError('无法访问目标文件夹，请检查权限', 'workspace-manager/workspace-create-failed', 500) }
+    if (exists) throw new ManagerError('同名文件夹已存在，请换一个工作区名称', 'workspace-manager/workspace-name-exists', 409)
+    try { await fsp.mkdir(dir) } catch (error) {
+      if (error && typeof error === 'object' && error.code === 'EEXIST') throw new ManagerError('同名文件夹已存在，请换一个工作区名称', 'workspace-manager/workspace-name-exists', 409)
+      throw new ManagerError(`创建工作区文件夹失败：${errorText(error)}`, 'workspace-manager/workspace-create-failed', 500)
+    }
+    let resolved = dir
+    try { resolved = await fsp.realpath(dir) } catch { /* fall back to the path we just created */ }
+    return { name, path: resolved }
   }
 
   requireWorkspace(workspaceId) {
@@ -1400,6 +1454,7 @@ export class WorkspaceManagerHost {
       case 'state': return await this.state()
       case 'saveSettings': return await this.saveSettings(payload.settings)
       case 'initWorkspace': return await this.initializeWorkspace(payload)
+      case 'createWorkspaceByName': return await this.createWorkspaceByName(payload)
       case 'addLink': return await this.addLink(payload)
       case 'removeLink': return await this.removeLink(payload)
       case 'readMemory': return await this.readMemory(payload)

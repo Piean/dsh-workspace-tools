@@ -1,7 +1,7 @@
 {
   "meta": {
     "title": "Workspace manager",
-    "description": "Adds a data folder, durable memory, linked user folders and recent-first ordering to native DSH workspaces. The workspace `···` menu's **Enhanced configuration…** opens a single-workspace panel with sessions, archiving and two delete modes. Settings control the folder name, auto-initialization, memory loading and curation, and recent-first ordering. DSH keeps its own session logs; linked folders are only unlinked, never deleted.",
+    "description": "Adds a data folder, durable memory, linked user folders, recent-first ordering and named workspace creation to native DSH workspaces. The workspace `···` menu's **Enhanced configuration…** opens a single-workspace panel with sessions, archiving and two delete modes. Settings control the folder name, auto-initialization, memory loading and curation, recent-first ordering, the workspace root folder and the named-creation switch. DSH keeps its own session logs; linked folders are only unlinked, never deleted.",
     "detail": "docs/DETAIL.md"
   }
 }

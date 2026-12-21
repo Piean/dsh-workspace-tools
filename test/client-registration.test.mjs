@@ -74,6 +74,17 @@ for (const key of usedKeys) {
 for (const key of ['menu.open', 'tab.settings', 'delete.bulkTitle', 'delete.confirmLabel', 'settings.autoBuildWarning', 'settings.recentFirstLabel', 'sessions.lastMessage', 'archive.stopAndArchive']) {
   assert.ok(usedKeys.has(key), `Expected key was not wired: ${key}`)
 }
+for (const key of ['settings.createTitle', 'settings.namedCreateLabel', 'settings.workspaceRootLabel', 'newWs.title', 'newWs.confirm', 'error.workspaceNameExists']) {
+  assert.equal(typeof dictionaries.value.en[key], 'string', `Missing English locale key: ${key}`)
+  assert.equal(typeof dictionaries.value.zh[key], 'string', `Missing Chinese locale key: ${key}`)
+}
+const flowNames = ['sidebar.workspaces.directoryFlow', 'conversation.hero.workspace.directoryFlow', 'workspace.picker.directoryFlow']
+for (const name of flowNames) {
+  const entry = slots.find(item => item.options.name === name)
+  assert.ok(entry, `Directory-flow occupant must be registered: ${name}`)
+  assert.equal(entry.options.priority, -1, `Directory-flow occupant must shadow the built-in picker: ${name}`)
+  assert.equal(typeof entry.component, 'function')
+}
 assert.ok(!usedKeys.has('dirs.scripts'), 'scripts directory copy must be removed')
 assert.ok(!usedKeys.has('dirs.tmp'), 'tmp directory copy must be removed')
 

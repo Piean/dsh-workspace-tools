@@ -2,7 +2,7 @@
 
 [中文](README.md)
 
-Adds a data folder, durable memory, linked folders and recent-first ordering to native DSH workspaces — without creating a separate workspace system.
+Adds a data folder, durable memory, linked folders, recent-first ordering and named workspace creation to native DSH workspaces — without creating a separate workspace system.
 
 ![Workspace manager page: workspace list, bulk actions and filters](docs/preview.png)
 
@@ -10,8 +10,9 @@ Adds a data folder, durable memory, linked folders and recent-first ordering to 
 
 - **Per-workspace configuration**: the workspace `···` menu's **Enhanced configuration…** opens a panel for the data folder, linked folders, memory, sessions and deletion.
 - **Recent-first ordering**: when enabled, workspaces and their sessions are ordered by the latest session time; turning it off restores the original order.
+- **Create workspace by name**: choose a workspace root folder and turn the switch on; clicking DSH's native **Add workspace** now asks for a name and creates a matching folder under that root as a workspace.
 - **Bulk management**: the sidebar **Workspace manager** supports search, filters, multi-select, bulk initialization, archiving and permanent deletion.
-- **Settings**: data folder name, auto-initialization, memory loading and curation, and a recent-first ordering toggle.
+- **Settings**: data folder name, auto-initialization, memory loading and curation, recent-first ordering, and create workspace by name.
 
 Automatic memory curation makes one extra model call after each completed turn and uses additional quota. Every update keeps a history snapshot that can be reviewed and undone.
 

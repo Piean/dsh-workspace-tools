@@ -325,6 +325,25 @@ try {
   await host.orderChain
   host.activityCache.clear()
 
+  // Named workspace creation: a name becomes one folder directly under the configured root.
+  assert.equal(validateSettings({}).workspaceRoot, '')
+  assert.equal(validateSettings({}).namedWorkspaceCreation, false)
+  await assert.rejects(host.createWorkspaceByName({ name: 'New One' }), error => error.code === 'workspace-manager/no-workspace-root')
+  const savedRoot = await host.saveSettings({ workspaceRoot: base, namedWorkspaceCreation: true })
+  assert.equal(savedRoot.settings.workspaceRoot, base)
+  assert.equal(savedRoot.settings.namedWorkspaceCreation, true)
+  const named = await host.createWorkspaceByName({ name: '  New One  ' })
+  assert.equal(path.basename(named.path), 'New One')
+  assert.equal((await fsp.stat(named.path)).isDirectory(), true)
+  await assert.rejects(host.createWorkspaceByName({ name: 'New One' }), error => error.code === 'workspace-manager/workspace-name-exists')
+  await assert.rejects(host.createWorkspaceByName({ name: '../escape' }), error => error.code === 'workspace-manager/bad-workspace-name')
+  await assert.rejects(host.createWorkspaceByName({ name: 'a/b' }), error => error.code === 'workspace-manager/bad-workspace-name')
+  await assert.rejects(host.createWorkspaceByName({ name: '   ' }), error => error.code === 'workspace-manager/bad-workspace-name')
+  assert.throws(() => validateSettings({ workspaceRoot: 'relative/path' }), error => error.code === 'workspace-manager/invalid-workspace-root')
+  await host.saveSettings({ workspaceRoot: path.join(base, 'missing-root') })
+  await assert.rejects(host.createWorkspaceByName({ name: 'Another' }), error => error.code === 'workspace-manager/workspace-root-missing')
+  await host.saveSettings({ workspaceRoot: base, namedWorkspaceCreation: false })
+
   active.add(sessionA.id)
   agents.get(sessionA.id).status = 'running'
   let archivedResult = await host.archiveWorkspaces({ workspaceIds: [alpha.id], stopActive: false })

@@ -20,6 +20,7 @@ See the whole workspace at a glance: workspace folder, data folder, memory size,
 
 Link user folders outside the workspace — shared-drive material, documentation from another repository — and active sessions in this workspace receive read/write grants for them.
 
+- **Link folder…** opens the folder picker directly; the selected folder then appears in a prefilled confirmation row where the display name can be edited before confirming.
 - Linking grants access only; files are never copied or moved.
 - Unlinking only revokes the grant. Files in the original folder are never modified or deleted.
 - Folders inside the workspace, and folders that contain the workspace, are rejected so grant scopes cannot overlap.
@@ -54,6 +55,14 @@ Permanent deletion requires typing a confirmation phrase (`DELETE` in English, `
 
 The **Workspace manager** page puts every workspace in one table: search, filter by initialization state, multi-select, then bulk-initialize data folders, bulk-archive, or bulk-delete permanently. With recent-message ordering enabled, workspaces and sessions with the newest user message appear first.
 
+## Create workspace by name
+
+Choose a **Workspace root folder** in Settings and turn on **Create workspace by name from “Add workspace”**. Clicking DSH's native **Add workspace** (the sidebar ＋ or a workspace picker) then opens a naming dialog instead of the folder chooser. After confirming a name, the plugin creates a matching folder under the root; DSH registers it as a workspace and opens it right away.
+
+- An existing folder with the same name is reported and never overwritten or reused.
+- A name cannot contain `\ / : * ? " < > |`, and cannot end with a dot or space.
+- Turning the switch off restores DSH's native folder picker.
+
 ## Settings
 
 | Setting | Effect |
@@ -61,6 +70,8 @@ The **Workspace manager** page puts every workspace in one table: search, filter
 | Data folder name | Defaults to `.dsh`, inside each workspace |
 | Auto-initialize new workspaces | Prepare the data folder as soon as a workspace appears |
 | Recently messaged workspaces and sessions first | Order both lists by the latest user-message time |
+| Create workspace by name | “Add workspace” asks for a name and creates the folder under the root |
+| Workspace root folder | Parent folder for newly created workspace folders |
 | Load workspace memory automatically | New sessions automatically reference the workspace `MEMORY.md` |
 | Curate workspace memory automatically | One extra model call per turn to fold conclusions into memory |
 
