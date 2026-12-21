@@ -139,6 +139,7 @@ window.__ModuleLoader__.load({
       'settings.autoBuildHint': 'After a completed turn, a background model call condenses durable preferences, facts and decisions into MEMORY.md. Changes are saved under memory/history/ and can be undone.',
       'settings.autoBuildWarning': 'Each completed turn triggers one additional model call and uses your model quota.',
       'settings.unsaved': 'Unsaved changes', 'settings.saved': 'All changes saved', 'settings.save': 'Save settings', 'settings.saving': 'Saving…',
+      'settings.unsavedHint': 'Settings changed — click “Save settings” to apply.', 'settings.restartRequired': 'Some settings could not be saved because the running DSH host is still the previous version. Fully quit and reopen DSH, then try again.',
       'settings.invalidName': 'Enter one valid folder name, such as .dsh',
       'modal.tab.overview': 'Overview', 'modal.tab.links': 'Linked folders', 'modal.tab.memory': 'Workspace memory', 'modal.tab.sessions': 'Sessions', 'modal.tab.remove': 'Delete workspace',
       'modal.startSession': 'Start a session', 'modal.opening': 'Opening…',
@@ -268,6 +269,7 @@ window.__ModuleLoader__.load({
       'settings.autoBuildHint': '每轮回答完成后，后台调用模型将长期偏好、项目事实与重要决策整理进 MEMORY.md；自动修改保存在 memory/history/，可回退。',
       'settings.autoBuildWarning': '每轮完成后会额外调用一次模型，并消耗相应额度。',
       'settings.unsaved': '有未保存修改', 'settings.saved': '所有修改已保存', 'settings.save': '保存设置', 'settings.saving': '正在保存…', 'settings.invalidName': '请输入一个有效的文件夹名称，例如 .dsh',
+      'settings.unsavedHint': '设置已修改，请点击“保存设置”使其生效。', 'settings.restartRequired': '部分设置未能保存：当前运行的 DSH 仍是旧版本。请完全退出并重新打开 DSH 后再试。',
       'modal.tab.overview': '概览', 'modal.tab.links': '关联文件夹', 'modal.tab.memory': '工作区记忆', 'modal.tab.sessions': '会话管理', 'modal.tab.remove': '删除工作区',
       'modal.startSession': '开始会话', 'modal.opening': '正在打开…', 'modal.notInitTitle': '此工作区尚未初始化资料目录',
       'modal.notInitDesc': '创建下面的资料目录后即可使用关联文件夹与工作区记忆。工作区中已有文件不会受到影响。', 'modal.init': '初始化资料目录', 'modal.initing': '正在初始化…', 'modal.initNote': '只会创建这些文件：',
@@ -621,7 +623,11 @@ window.__ModuleLoader__.load({
 .wm-switch-track[aria-checked="true"] { background: color-mix(in srgb, var(--dsw-alias-brand-primary) 28%, var(--dsw-alias-bg-layer-2)); border-color: var(--dsw-alias-brand-primary); }
 .wm-switch-track[aria-checked="true"] .wm-switch-thumb { transform: translateX(16px); background: var(--dsw-alias-brand-primary); }
 .wm-switch-track:disabled { opacity: .55; cursor: default; }
-.wm-settings-footer { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-top: 16px; }
+.wm-settings-footer { position: sticky; bottom: 10px; z-index: 20; display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-top: 4px; padding: 12px 16px; border: 1px solid var(--dsw-alias-border-l1); border-radius: 12px; background: var(--dsw-alias-bg-layer-1); box-shadow: 0 8px 26px color-mix(in srgb, var(--dsw-alias-label-primary) 18%, transparent); }
+.wm-settings-footer.is-dirty { border-color: var(--dsw-alias-state-warn-primary); background: color-mix(in srgb, var(--dsw-alias-state-warn-primary) 9%, var(--dsw-alias-bg-layer-1)); }
+.wm-settings-footer-main { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; min-width: 0; }
+.wm-settings-footer-hint { font-size: 12px; line-height: 1.5; color: var(--dsw-alias-state-warn-primary); }
+.wm-tab-dot { display: inline-block; width: 6px; height: 6px; margin-left: 5px; border-radius: 50%; background: var(--dsw-alias-state-warn-primary); vertical-align: middle; }
 .wm-backdrop { position: fixed; inset: 0; z-index: 1000; pointer-events: auto; display: flex; align-items: center; justify-content: center; padding: 24px; background: color-mix(in srgb, var(--dsw-alias-bg-base) 68%, transparent); backdrop-filter: blur(4px); }
 .wm-confirm-layer { z-index: 1100; }
 .wm-modal { position: relative; width: min(920px, calc(100vw - 32px)); max-height: min(860px, calc(100vh - 40px)); display: flex; flex-direction: column; overflow: hidden; border: 1px solid var(--dsw-alias-border-l2); border-radius: 16px; background: var(--dsw-alias-bg-base); color: var(--dsw-alias-label-primary); box-shadow: 0 24px 70px color-mix(in srgb, var(--dsw-alias-label-primary) 25%, transparent); }
@@ -802,6 +808,7 @@ window.__ModuleLoader__.load({
       }, [])
       useEffect(() => subscribeData(() => { void load(true) }), [load])
 
+      const settingsOutdated = data !== null && Boolean(data.settings) && typeof data.settings.namedWorkspaceCreation !== 'boolean'
       const workspaces = data ? [...data.workspaces] : []
       if (data?.settings?.recentMessagesFirst) {
         workspaces.sort((left, right) => (right.sortAt ?? right.lastPromptAt ?? -1) - (left.sortAt ?? left.lastPromptAt ?? -1))
@@ -868,6 +875,7 @@ window.__ModuleLoader__.load({
 
       const saveSettings = async () => {
         if (!settingsDraft) return
+        if (settingsOutdated) { setSettingsError(t('settings.restartRequired')); return }
         if (!validInfoDirName(settingsDraft.infoDirName)) { setSettingsError(t('settings.invalidName')); return }
         if (settingsDraft.namedWorkspaceCreation && String(settingsDraft.workspaceRoot || '').trim() === '') { setSettingsError(t('settings.workspaceRootRequired')); return }
         setSettingsError(null)
@@ -960,6 +968,7 @@ window.__ModuleLoader__.load({
         const infoDirValid = validInfoDirName(infoDirName)
         return h('div', { className: 'wm-settings' },
           loadError !== null && data !== null && h('div', { className: 'wm-notice wm-notice-error', role: 'alert' }, h(AlertGlyph, { size: 16 }), h('span', null, `${t('error.load')}: ${loadError}`), h(Button, { variant: 'outline', className: 'wm-btn-sm', disabled: isBusy, onClick: () => { void refresh() } }, t('retry'))),
+          settingsOutdated && h('div', { className: 'wm-notice wm-notice-error', role: 'alert' }, h(AlertGlyph, { size: 16 }), h('span', null, t('settings.restartRequired'))),
           h('section', { className: 'wm-panel wm-settings-card' },
             h('h2', { className: 'wm-section-title' }, h(FolderGlyph, { size: 17 }), t('settings.storageTitle')),
             h('p', { className: 'wm-desc' }, t('settings.storageDesc')),
@@ -993,9 +1002,11 @@ window.__ModuleLoader__.load({
             h('div', { className: 'wm-settings-grid', style: { marginTop: '13px' } },
               h('div', { className: 'wm-setting-block' }, h(Switch, { checked: settingsDraft.autoLoadMemory, disabled: isBusy, onChange: value => changeDraft({ autoLoadMemory: value }), label: t('settings.autoLoadLabel'), hint: t('settings.autoLoadHint') })),
               h('div', { className: 'wm-setting-block' }, h(Switch, { checked: settingsDraft.autoBuildMemory, disabled: isBusy, onChange: value => changeDraft({ autoBuildMemory: value }), label: t('settings.autoBuildLabel'), hint: t('settings.autoBuildHint'), warning: t('settings.autoBuildWarning') })))),
-          h('div', { className: 'wm-settings-footer' },
-            h('span', { className: `wm-badge ${settingsDirty ? 'wm-badge-warn' : 'wm-badge-success'}` }, settingsDirty ? t('settings.unsaved') : t('settings.saved')),
-            h(Button, { variant: 'primary', disabled: isBusy || !settingsDirty || !infoDirValid, busy: busy === 'settings', onClick: () => { void saveSettings() } }, busy === 'settings' ? t('settings.saving') : t('settings.save'))),
+          h('div', { className: `wm-settings-footer${settingsDirty ? ' is-dirty' : ''}` },
+            h('div', { className: 'wm-settings-footer-main' },
+              h('span', { className: `wm-badge ${settingsDirty ? 'wm-badge-warn' : 'wm-badge-success'}` }, settingsDirty ? t('settings.unsaved') : t('settings.saved')),
+              settingsDirty && h('span', { className: 'wm-settings-footer-hint' }, t('settings.unsavedHint'))),
+            h(Button, { variant: 'primary', disabled: isBusy || !settingsDirty || !infoDirValid || settingsOutdated, busy: busy === 'settings', onClick: () => { void saveSettings() } }, busy === 'settings' ? t('settings.saving') : t('settings.save'))),
           settingsError !== null && h('div', { className: 'wm-inline-error', role: 'alert', style: { marginTop: '-4px' } }, settingsError))
       }
 
@@ -1008,7 +1019,7 @@ window.__ModuleLoader__.load({
           h(NoticeBanner, { notice, onClose: dismiss, t }),
           h('div', { className: 'wm-tabs', role: 'tablist' },
             h('button', { type: 'button', role: 'tab', 'aria-selected': tab === 'workspaces', className: `wm-tab${tab === 'workspaces' ? ' wm-tab-active' : ''}`, onClick: () => setTab('workspaces') }, h(FolderGlyph, { size: 15 }), t('tab.workspaces')),
-            h('button', { type: 'button', role: 'tab', 'aria-selected': tab === 'settings', className: `wm-tab${tab === 'settings' ? ' wm-tab-active' : ''}`, onClick: () => setTab('settings') }, h(GearGlyph, { size: 15 }), t('tab.settings'))),
+            h('button', { type: 'button', role: 'tab', 'aria-selected': tab === 'settings', className: `wm-tab${tab === 'settings' ? ' wm-tab-active' : ''}`, onClick: () => setTab('settings') }, h(GearGlyph, { size: 15 }), t('tab.settings'), settingsDirty && h('span', { className: 'wm-tab-dot', role: 'status', 'aria-label': t('settings.unsaved') }))),
           tab === 'workspaces' ? renderWorkspaces() : renderSettings()))
     }
 
