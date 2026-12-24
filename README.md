@@ -50,17 +50,13 @@ DSH 原始会话记录仍保存在 DSH 自己的会话存储中；`sessions/inde
 ## 安装
 
 ```sh
-dsh plugin --profile web add dsh-workspace-tools
+dsh plugin --profile <profile> add github:Piean/dsh-workspace-tools
 ```
 
-也可以直接从仓库安装：
+`<profile>` 填实际使用的 profile 名称（桌面端通常为 `desktop`，Web 端为 `web`）。
 
-```sh
-dsh plugin --profile web add github:Piean/dsh-workspace-tools
-```
-
-桌面端：打开 **插件 → 添加插件**，输入 `dsh-workspace-tools` 安装。
+桌面端（Windows / macOS）：打开 **插件 → 添加插件**，输入 `github:Piean/dsh-workspace-tools` 安装；插件市场收录后也可直接搜索 `dsh-workspace-tools` 一键安装。
 
 ## 环境要求
 
-需要 DSH `0.3.0-rc.3` 或兼容版本。无运行时依赖，无构建脚本。
+需要 DSH `0.3.0-rc.3` 或兼容版本（Windows / macOS / Linux）。纯 JavaScript，无运行时依赖，无构建脚本，无平台原生组件。

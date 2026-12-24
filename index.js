@@ -43,6 +43,7 @@ const MEMORY_CONTEXT_CHARS = 16000
 const MAX_HISTORY_FILES = 100
 const MAX_REQUEST_BYTES = 512 * 1024
 const IS_WINDOWS = process.platform === 'win32'
+const IS_CASE_INSENSITIVE_PATHS = IS_WINDOWS || process.platform === 'darwin'
 const DSH_HOME = process.env.DSH_HOME || path.join(os.homedir(), '.dsh')
 const DEFAULT_STATE_FILE = path.join(DSH_HOME, 'workspace-manager', 'settings.json')
 
@@ -58,7 +59,7 @@ class ManagerError extends Error {
 
 function normalizeKey(value) {
   const resolved = path.resolve(value)
-  return IS_WINDOWS ? resolved.toLowerCase() : resolved
+  return IS_CASE_INSENSITIVE_PATHS ? resolved.toLowerCase() : resolved
 }
 
 function samePath(left, right) {
@@ -88,7 +89,7 @@ function validateInfoDirName(raw) {
   if (/[\\/:*?"<>|\u0000-\u001f\u007f]/.test(value) || /[. ]$/.test(value)) {
     throw new ManagerError('资料目录只能是一个文件夹名称，不能包含路径分隔符或特殊字符', 'workspace-manager/invalid-info-dir')
   }
-  if (/^(con|prn|aux|nul|com[1-9]|lpt[1-9])(\..*)?$/i.test(value)) {
+  if (IS_WINDOWS && /^(con|prn|aux|nul|com[1-9]|lpt[1-9])(\..*)?$/i.test(value)) {
     throw new ManagerError('该名称是系统保留名称，请换一个资料目录名称', 'workspace-manager/invalid-info-dir')
   }
   return value
@@ -102,7 +103,7 @@ function validateWorkspaceName(raw) {
   if (/[\\/:*?"<>|\u0000-\u001f\u007f]/.test(value) || /[. ]$/.test(value)) {
     throw new ManagerError('工作区名称不能包含 \\ / : * ? " < > | 等特殊字符，也不能以点或空格结尾', 'workspace-manager/bad-workspace-name')
   }
-  if (/^(con|prn|aux|nul|com[1-9]|lpt[1-9])(\..*)?$/i.test(value)) {
+  if (IS_WINDOWS && /^(con|prn|aux|nul|com[1-9]|lpt[1-9])(\..*)?$/i.test(value)) {
     throw new ManagerError('该名称是系统保留名称，请换一个工作区名称', 'workspace-manager/bad-workspace-name')
   }
   return value

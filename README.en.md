@@ -50,17 +50,13 @@ DSH's original session logs stay in DSH's own session storage; `sessions/index.j
 ## Install
 
 ```sh
-dsh plugin --profile web add dsh-workspace-tools
+dsh plugin --profile <profile> add github:Piean/dsh-workspace-tools
 ```
 
-Or install straight from this repository:
+Use the actual profile name (`desktop` for DSH Desktop, `web` for the Web host).
 
-```sh
-dsh plugin --profile web add github:Piean/dsh-workspace-tools
-```
-
-In the desktop app, open **Plugins → Add plugin**, enter `dsh-workspace-tools` and install.
+In DSH Desktop (Windows / macOS), open **Plugins → Add plugin**, enter `github:Piean/dsh-workspace-tools`; once listed in the market, search `dsh-workspace-tools` for one-click install.
 
 ## Requirements
 
-DeepSeek Harness `0.3.0-rc.3` or a compatible version. No runtime dependencies and no build scripts.
+DeepSeek Harness `0.3.0-rc.3` or a compatible version (Windows / macOS / Linux). Pure JavaScript, no runtime dependencies, no build scripts, no platform-native modules.
