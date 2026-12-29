@@ -59,4 +59,4 @@ dsh plugin --profile <profile> add github:Piean/dsh-workspace-tools
 
 ## 环境要求
 
-需要 DSH `0.3.0-rc.3` 或兼容版本（Windows / macOS / Linux）。纯 JavaScript，无运行时依赖，无构建脚本，无平台原生组件。
+需要 DSH `0.3.0-rc.3` 或 `0.4.0-rc.1` 及兼容版本（Windows / macOS / Linux）。兼容 0.4 的工作区环境模型：以默认环境的主目录作为工作区资料目录所在位置。纯 JavaScript，无运行时依赖，无构建脚本，无平台原生组件。

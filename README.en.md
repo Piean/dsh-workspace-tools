@@ -59,4 +59,4 @@ In DSH Desktop (Windows / macOS), open **Plugins → Add plugin**, enter `github
 
 ## Requirements
 
-DeepSeek Harness `0.3.0-rc.3` or a compatible version (Windows / macOS / Linux). Pure JavaScript, no runtime dependencies, no build scripts, no platform-native modules.
+DeepSeek Harness `0.3.0-rc.3` or `0.4.0-rc.1` and compatible versions (Windows / macOS / Linux). Supports the 0.4 workspace environment model by using the default environment's main directory as the workspace root. Pure JavaScript, no runtime dependencies, no build scripts, no platform-native modules.
