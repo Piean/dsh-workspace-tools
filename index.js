@@ -66,6 +66,22 @@ function samePath(left, right) {
   return normalizeKey(left) === normalizeKey(right)
 }
 
+/** DSH 0.3 exposes Workspace.path; 0.4 moves it to the default environment's main directory. */
+function workspaceRoot(ctx, entity) {
+  if (typeof entity?.path === 'string') return entity.path
+  const environments = ctx?.workspaceRegistry?.environments
+  if (entity?.defaultEnvironmentId && environments && typeof environments.mainDirectory === 'function') {
+    return environments.mainDirectory(entity.defaultEnvironmentId)
+  }
+  return undefined
+}
+
+async function workspaceFolderStatus(ctx, entity, root) {
+  if (typeof entity?.status === 'function') return await entity.status()
+  try { return (await fsp.stat(root)).isDirectory() ? 'ok' : 'missing' }
+  catch { return 'missing' }
+}
+
 function isInside(parent, candidate) {
   const rel = path.relative(normalizeKey(parent), normalizeKey(candidate))
   return rel === '' || (rel !== '..' && !rel.startsWith(`..${path.sep}`) && !path.isAbsolute(rel))
@@ -297,8 +313,10 @@ export class WorkspaceManagerHost {
   }
 
   discoverManifest(entity) {
+    const root = workspaceRoot(this.ctx, entity)
+    if (root === undefined) return undefined
     for (const infoDir of this.candidateInfoDirs(entity)) {
-      const manifest = readManifestSync(entity.path, infoDir)
+      const manifest = readManifestSync(root, infoDir)
       if (manifest !== null && manifest.infoDir === infoDir) return { manifest, infoDir }
     }
     return undefined
@@ -309,12 +327,13 @@ export class WorkspaceManagerHost {
     for (const entity of this.ctx.workspaceRegistry.list()) {
       const found = this.discoverManifest(entity)
       if (found === undefined) continue
-      const key = normalizeKey(entity.path)
+      const root = workspaceRoot(this.ctx, entity)
+      const key = normalizeKey(root)
       seen.add(key)
       const manifest = found.manifest
       this.cache.set(key, {
         workspaceId: entity.id,
-        root: entity.path,
+        root,
         infoDir: found.infoDir,
         links: manifest.links.map(link => ({ ...link })),
         manifest,
@@ -553,7 +572,7 @@ export class WorkspaceManagerHost {
   }
 
   async scaffold(entity, infoDir) {
-    const root = entity.path
+    const root = workspaceRoot(this.ctx, entity)
     for (const dir of [
       infoDir,
       path.join(infoDir, MEMORY_DIR),
@@ -582,7 +601,8 @@ export class WorkspaceManagerHost {
     const existing = this.discoverManifest(entity)
     if (existing !== undefined) return existing
     const infoDir = this.settings.infoDirName
-    const dir = path.join(entity.path, infoDir)
+    const root = workspaceRoot(this.ctx, entity)
+    const dir = path.join(root, infoDir)
     try {
       const info = await fsp.stat(dir)
       if (!info.isDirectory()) throw new ManagerError('资料目录路径已存在但不是文件夹', 'workspace-manager/info-dir-conflict', 409)
@@ -590,7 +610,7 @@ export class WorkspaceManagerHost {
       if (error instanceof ManagerError) throw error
       if (!(error && typeof error === 'object' && error.code === 'ENOENT')) throw error
     }
-    const file = manifestPath(entity.path, infoDir)
+    const file = manifestPath(root, infoDir)
     if (existsSync(file)) {
       // An existing but unreadable manifest is never silently replaced.
       throw new ManagerError('资料目录中已有无法识别的 workspace.json，未做修改', 'workspace-manager/manifest-invalid', 409)
@@ -601,7 +621,7 @@ export class WorkspaceManagerHost {
     await writeFileAtomic(file, `${JSON.stringify(manifest, null, 2)}\n`)
     if (!this.knownInfoDirs.includes(infoDir)) this.knownInfoDirs.push(infoDir)
     this.refreshCacheSync()
-    return this.cache.get(normalizeKey(entity.path))
+    return this.cache.get(normalizeKey(root))
   }
 
   async initializeWorkspace(input = {}) {
@@ -610,7 +630,7 @@ export class WorkspaceManagerHost {
       await this.initializeWorkspaceInternal(entity)
       await this.touchKnownWorkspace(entity.id)
       this.reconcileGrants()
-      await this.syncSessionIndex(entity, this.cache.get(normalizeKey(entity.path)))
+      await this.syncSessionIndex(entity, this.cache.get(normalizeKey(workspaceRoot(this.ctx, entity))))
       return await this.viewOf(entity)
     })
   }
@@ -677,7 +697,7 @@ export class WorkspaceManagerHost {
           try {
             await this.initializeWorkspaceInternal(entity)
           } catch (error) {
-            this.ctx.logger?.warn?.('workspace-manager: automatic initialization failed for %s: %s', entity.path, errorText(error))
+            this.ctx.logger?.warn?.('workspace-manager: automatic initialization failed for %s: %s', workspaceRoot(this.ctx, entity), errorText(error))
           }
         }
       }
@@ -704,7 +724,8 @@ export class WorkspaceManagerHost {
   }
 
   async viewOf(entity, sessionSortTimes = null, sessionOrder = null, activityTimes = null) {
-    const entry = this.cache.get(normalizeKey(entity.path))
+    const root = workspaceRoot(this.ctx, entity)
+    const entry = this.cache.get(normalizeKey(root))
     const archived = new Set(this.ctx.workspaceRegistry.archivedSessionIds ?? [])
     const activities = activityTimes instanceof Map ? activityTimes : await this.sessionActivity(entity.sessionIds)
     const activeTimes = [...activities.values()].filter(value => typeof value === 'number')
@@ -714,7 +735,7 @@ export class WorkspaceManagerHost {
     const base = {
       workspaceId: entity.id,
       title: entity.title,
-      path: entity.path,
+      path: root,
       createdAt: entity.createdAt,
       updatedAt: entity.updatedAt,
       sessionCount: entity.sessionIds.length,
@@ -723,7 +744,7 @@ export class WorkspaceManagerHost {
       lastPromptAt: activeTimes.length === 0 ? null : Math.max(...activeTimes),
       sortAt: sortTimes.length === 0 ? null : Math.max(...sortTimes),
       sessionOrder: Array.isArray(sessionOrder) ? [...sessionOrder] : null,
-      folderStatus: typeof entity.status === 'function' ? await entity.status() : 'ok',
+      folderStatus: await workspaceFolderStatus(this.ctx, entity, root),
     }
     if (entry === undefined) {
       return {
@@ -744,17 +765,17 @@ export class WorkspaceManagerHost {
     }
     if (cachedView === undefined || Date.now() - cachedView.at > VIEW_TTL_MS) {
       try {
-        const info = await fsp.stat(memoryPath(entity.path, entry.infoDir))
+        const info = await fsp.stat(memoryPath(root, entry.infoDir))
         memoryBytes = info.size
         memoryUpdatedAt = info.mtime.toISOString()
       } catch { /* memory file is created lazily */ }
-      latest = await this.latestHistoryEntry(entity.path, entry.infoDir)
+      latest = await this.latestHistoryEntry(root, entry.infoDir)
       this.viewCache.set(cacheKey, { at: Date.now(), memoryBytes, memoryUpdatedAt, latest })
     }
     const desired = new Set(entry.manifest.links.map(link => link.id))
     const hasUnavailable = linkViews.some(link => link.status !== 'ok')
     let grantedSessionCount = 0
-    const key = normalizeKey(entity.path)
+    const key = normalizeKey(root)
     for (const record of this.grants.values()) {
       let cwd
       try { cwd = this.ctx.get('workingDirectory')?.get(record.session) ?? record.session.header?.cwd } catch { cwd = record.session?.header?.cwd }
@@ -773,10 +794,10 @@ export class WorkspaceManagerHost {
     }
     const job = this.memoryJobs.get(entity.id) ?? { state: 'idle', error: null }
     return {
-      ...base, initialized: true, infoDir: entry.infoDir, infoDirPath: path.join(entity.path, entry.infoDir),
+      ...base, initialized: true, infoDir: entry.infoDir, infoDirPath: path.join(root, entry.infoDir),
       links: linkViews, activeGrantedSessions: grantedSessionCount, grantFailures: grantFailureCount,
       memoryPrompt: typeof entry.manifest.memoryPrompt === 'string' ? entry.manifest.memoryPrompt : '',
-      memoryFile: memoryPath(entity.path, entry.infoDir), memoryBytes,
+      memoryFile: memoryPath(root, entry.infoDir), memoryBytes,
       ...(memoryUpdatedAt === undefined ? {} : { memoryUpdatedAt }),
       lastAutoMemory: latest === undefined ? null : { id: latest.id, createdAt: latest.createdAt, sessionId: latest.sessionId, file: latest.file },
       memoryJobState: job.state, lastAutoMemoryError: job.error ?? null,
@@ -800,7 +821,7 @@ export class WorkspaceManagerHost {
     for (const entity of entities) {
       const view = await this.viewOf(entity, sessionSortTimes, sessionOrders.get(entity.id), activityTimes)
       result.push(view)
-      if (view.initialized) await this.syncSessionIndex(entity, this.cache.get(normalizeKey(entity.path)))
+      if (view.initialized) await this.syncSessionIndex(entity, this.cache.get(normalizeKey(view.path)))
     }
     const activities = new Map(result.map(view => [view.workspaceId, view.sortAt]))
     const workspaces = this.settings.recentMessagesFirst ? this.sortByRecentActivity(result, activities) : result
@@ -837,10 +858,11 @@ export class WorkspaceManagerHost {
 
   async managedEntry(workspaceId) {
     const entity = this.requireWorkspace(workspaceId)
+    const root = workspaceRoot(this.ctx, entity)
     this.refreshCacheSync()
-    const entry = this.cache.get(normalizeKey(entity.path))
+    const entry = this.cache.get(normalizeKey(root))
     if (entry === undefined) throw new ManagerError('此工作区尚未初始化资料目录', 'workspace-manager/not-initialized', 409)
-    return { entry, entity }
+    return { entry, entity, root }
   }
 
   async addLink(input = {}) {
@@ -884,11 +906,11 @@ export class WorkspaceManagerHost {
   }
 
   async readMemory(input = {}) {
-    const { entity } = await this.managedEntry(input.workspaceId)
-    const entry = this.cache.get(normalizeKey(entity.path))
-    const file = await this.ensureMemoryFile(entity.path, entry.infoDir)
+    const { root } = await this.managedEntry(input.workspaceId)
+    const entry = this.cache.get(normalizeKey(root))
+    const file = await this.ensureMemoryFile(root, entry.infoDir)
     const [content, info] = await Promise.all([fsp.readFile(file, 'utf8'), fsp.stat(file)])
-    const latest = await this.latestHistoryEntry(entity.path, entry.infoDir)
+    const latest = await this.latestHistoryEntry(root, entry.infoDir)
     return { content, bytes: Buffer.byteLength(content), updatedAt: info.mtime.toISOString(), memoryFile: file, lastAutoMemory: latest === undefined ? null : { id: latest.id, createdAt: latest.createdAt, sessionId: latest.sessionId } }
   }
 
@@ -896,9 +918,9 @@ export class WorkspaceManagerHost {
     return await this.withLock(async () => {
       if (typeof input.content !== 'string') throw new ManagerError('记忆内容必须是文本', 'workspace-manager/bad-memory')
       if (Buffer.byteLength(input.content, 'utf8') > MAX_MEMORY_BYTES) throw new ManagerError('工作区记忆不能超过 128 KB', 'workspace-manager/memory-too-large', 413)
-      const { entity } = await this.managedEntry(input.workspaceId)
-      const entry = this.cache.get(normalizeKey(entity.path))
-      const file = await this.ensureMemoryFile(entity.path, entry.infoDir)
+      const { entity, root } = await this.managedEntry(input.workspaceId)
+      const entry = this.cache.get(normalizeKey(root))
+      const file = await this.ensureMemoryFile(root, entry.infoDir)
       if (typeof input.expectedUpdatedAt === 'string') {
         const before = await fsp.stat(file)
         if (before.mtime.toISOString() !== input.expectedUpdatedAt) throw new ManagerError('工作区记忆已被其他会话、自动整理或窗口更新。请重新加载并确认内容后再保存。', 'workspace-manager/memory-conflict', 409)
@@ -906,22 +928,22 @@ export class WorkspaceManagerHost {
       await writeFileAtomic(file, input.content)
       this.invalidateView(entity.id)
       const info = await fsp.stat(file)
-      const latest = await this.latestHistoryEntry(entity.path, entry.infoDir)
+      const latest = await this.latestHistoryEntry(root, entry.infoDir)
       return { content: input.content, bytes: Buffer.byteLength(input.content), updatedAt: info.mtime.toISOString(), memoryFile: file, lastAutoMemory: latest === undefined ? null : { id: latest.id, createdAt: latest.createdAt, sessionId: latest.sessionId } }
     })
   }
 
   async undoMemoryUpdate(input = {}) {
     return await this.withLock(async () => {
-      const { entity } = await this.managedEntry(input.workspaceId)
-      const entry = this.cache.get(normalizeKey(entity.path))
-      const latest = await this.latestHistoryEntry(entity.path, entry.infoDir)
+      const { entity, root } = await this.managedEntry(input.workspaceId)
+      const entry = this.cache.get(normalizeKey(root))
+      const latest = await this.latestHistoryEntry(root, entry.infoDir)
       if (latest === undefined) throw new ManagerError('没有可撤销的自动记忆更新', 'workspace-manager/no-memory-history', 404)
-      const file = await this.ensureMemoryFile(entity.path, entry.infoDir)
+      const file = await this.ensureMemoryFile(root, entry.infoDir)
       const current = await fsp.readFile(file, 'utf8')
       if (current !== latest.after) throw new ManagerError('自动更新之后记忆又被修改，无法安全撤销。请先查看并保留当前内容。', 'workspace-manager/memory-undo-conflict', 409)
       await writeFileAtomic(file, latest.before)
-      await fsp.rm(path.join(historyDir(entity.path, entry.infoDir), latest.file), { force: true })
+      await fsp.rm(path.join(historyDir(root, entry.infoDir), latest.file), { force: true })
       this.invalidateView(entity.id)
       const info = await fsp.stat(file)
       return { content: latest.before, bytes: Buffer.byteLength(latest.before), updatedAt: info.mtime.toISOString(), memoryFile: file, lastAutoMemory: null }
@@ -953,7 +975,7 @@ export class WorkspaceManagerHost {
         const header = live?.get(id)?.header ?? storedHeaders.get(id)
         sessions.push(header === undefined ? { sessionId: id } : { sessionId: id, createdAt: new Date(header.createdAt).toISOString() })
       }
-      const file = sessionIndexPath(entity.path, entry.infoDir)
+      const file = sessionIndexPath(workspaceRoot(this.ctx, entity), entry.infoDir)
       let previous = null
       try { previous = JSON.parse(await fsp.readFile(file, 'utf8')) } catch { /* rebuilt below */ }
       if (previous && Array.isArray(previous.sessions) && JSON.stringify(previous.sessions) === JSON.stringify(sessions)) return
@@ -1049,12 +1071,13 @@ export class WorkspaceManagerHost {
     if (entry === undefined) return ''
     const entity = this.ctx.workspaceRegistry.get(entry.workspaceId)
     if (entity === undefined) return ''
-    const memoryFile = memoryPath(entity.path, entry.infoDir)
+    const root = workspaceRoot(this.ctx, entity)
+    const memoryFile = memoryPath(root, entry.infoDir)
     const lines = [
       '## Workspace Manager — 受管工作区',
       '',
-      `当前会话位于工作区“${entity.title}”：${entity.path}`,
-      `工作区资料目录：${path.join(entity.path, entry.infoDir)}`,
+      `当前会话位于工作区“${entity.title}”：${root}`,
+      `工作区资料目录：${path.join(root, entry.infoDir)}`,
       `工作区记忆文件：${memoryFile}`,
       '当你了解到需要跨会话保留的用户偏好、项目约定、重要决策或事实时，请用文件工具更新工作区记忆文件。保持记忆简洁、准确，不要把临时推理或大段原文写入记忆。',
       '',
@@ -1138,14 +1161,15 @@ export class WorkspaceManagerHost {
   async runAutoMemory(session, workspaceId) {
     const entity = this.ctx.workspaceRegistry.get(workspaceId)
     if (entity === undefined) return { updated: false, reason: 'workspace-missing' }
+    const root = workspaceRoot(this.ctx, entity)
     this.refreshCacheSync()
-    const entry = this.cache.get(normalizeKey(entity.path))
+    const entry = this.cache.get(normalizeKey(root))
     if (entry === undefined) return { updated: false, reason: 'not-initialized' }
     const llm = this.ctx.get('llm')
     if (!llm || typeof llm.stream !== 'function') throw new Error('模型服务不可用')
     const selection = session.requestHeader?.()?.config ?? this.ctx.get('agentDefaultModel')?.currentSelection?.()
     if (!selection || !selection.provider || !selection.model) throw new Error('没有可用于整理记忆的模型')
-    const file = await this.ensureMemoryFile(entity.path, entry.infoDir)
+    const file = await this.ensureMemoryFile(root, entry.infoDir)
     const before = await fsp.readFile(file, 'utf8')
     const messages = typeof session.deriveMessages === 'function' ? session.deriveMessages() : []
     const usable = []
@@ -1195,7 +1219,7 @@ export class WorkspaceManagerHost {
     if (after === before) return { updated: false, reason: 'no-change' }
     const now = new Date()
     const id = randomUUID()
-    const dir = historyDir(entity.path, entry.infoDir)
+    const dir = historyDir(root, entry.infoDir)
     await fsp.mkdir(dir, { recursive: true })
     const stamp = now.toISOString().replace(/[:.]/g, '-')
     const historyFile = `${stamp}-${id.slice(0, 8)}.json`
@@ -1279,7 +1303,7 @@ export class WorkspaceManagerHost {
           })
         }
       }
-      const entry = this.cache.get(normalizeKey(entity.path))
+      const entry = this.cache.get(normalizeKey(workspaceRoot(this.ctx, entity)))
       if (entry !== undefined) await this.syncSessionIndex(entity, entry)
       return { results, archivedSessionCount: results.filter(item => item.ok && !item.alreadyArchived).length }
     })
@@ -1288,7 +1312,8 @@ export class WorkspaceManagerHost {
   async removeFromDsh(input = {}) {
     return await this.withLock(async () => {
       const entity = this.requireWorkspace(input.workspaceId)
-      this.releaseGrantsForRoot(entity.path)
+      const root = workspaceRoot(this.ctx, entity)
+      this.releaseGrantsForRoot(root)
       const removed = await this.ctx.workspaceRegistry.delete(entity.id)
       if (removed === false) throw new ManagerError('工作区不存在或已移除', 'workspace-manager/workspace-not-found', 404)
       this.knownWorkspaceIds = this.knownWorkspaceIds.filter(id => id !== entity.id)
@@ -1299,7 +1324,7 @@ export class WorkspaceManagerHost {
       this.memoryTimers.delete(entity.id)
       this.refreshCacheSync()
       await this.saveStore().catch(() => {})
-      return { workspaceId: entity.id, title: entity.title, path: entity.path, removed: true }
+      return { workspaceId: entity.id, title: entity.title, path: root, removed: true }
     })
   }
 
@@ -1347,24 +1372,26 @@ export class WorkspaceManagerHost {
   async deletePreflightOne(entity) {
     const id = entity.id
     const reasons = []
-    let canonical = entity.path
-    try { canonical = await fsp.realpath(entity.path) } catch { reasons.push('工作区文件夹不存在或无法访问') }
-    const root = path.parse(canonical).root
+    const root = workspaceRoot(this.ctx, entity)
+    let canonical = root
+    try { canonical = await fsp.realpath(root) } catch { reasons.push('工作区文件夹不存在或无法访问') }
+    const volumeRoot = path.parse(canonical).root
     const home = path.resolve(os.homedir())
     const dshInstall = process.env.DSH_INSTALL_DIR ? path.resolve(process.env.DSH_INSTALL_DIR) : undefined
-    if (samePath(canonical, root)) reasons.push('不能删除磁盘根目录')
+    if (samePath(canonical, volumeRoot)) reasons.push('不能删除磁盘根目录')
     if (samePath(canonical, home) || isInside(canonical, home)) reasons.push('不能删除用户主目录或包含用户主目录的父目录')
     if (isInside(canonical, DSH_HOME)) reasons.push('不能删除包含 DSH 配置数据的目录')
     if (dshInstall && isInside(canonical, dshInstall)) reasons.push('不能删除包含 DSH 安装目录的目录')
-    if (entity.path !== canonical) reasons.push('工作区路径不是规范真实路径，请重新添加工作区后再试')
+    if (root !== canonical) reasons.push('工作区路径不是规范真实路径，请重新添加工作区后再试')
     for (const other of this.ctx.workspaceRegistry.list()) {
       if (other.id === entity.id) continue
-      if (isInside(canonical, other.path)) { reasons.push(`目录包含另一个已登记工作区：${other.title || other.path}`); break }
+      const otherPath = workspaceRoot(this.ctx, other)
+      if (otherPath && isInside(canonical, otherPath)) { reasons.push(`目录包含另一个已登记工作区：${other.title || otherPath}`); break }
     }
-    const entry = this.cache.get(normalizeKey(entity.path))
+    const entry = this.cache.get(normalizeKey(root))
     const links = entry === undefined ? [] : entry.manifest.links.map(link => ({ id: link.id, name: link.name, path: link.path }))
     return {
-      workspaceId: id, title: entity.title, path: entity.path, infoDir: entry?.infoDir ?? null,
+      workspaceId: id, title: entity.title, path: root, infoDir: entry?.infoDir ?? null,
       initialized: entry !== undefined, allowed: reasons.length === 0, reasons,
       links, linkCount: links.length, sessionCount: entity.sessionIds.length, activeSessionCount: this.activeSessionCount(entity),
     }
@@ -1398,7 +1425,7 @@ export class WorkspaceManagerHost {
         const entity = this.ctx.workspaceRegistry.get(workspaceId)
         if (entity === undefined) { results.push({ workspaceId, ok: false, code: 'workspace-manager/workspace-not-found', message: '工作区不存在' }); continue }
         const title = entity.title
-        const root = entity.path
+        const root = workspaceRoot(this.ctx, entity)
         const preflight = await this.deletePreflightOne(entity)
         if (!preflight.allowed) { results.push({ workspaceId, title, path: root, ok: false, code: 'workspace-manager/delete-blocked', message: preflight.reasons.join('；'), reasons: preflight.reasons }); continue }
         const entry = this.cache.get(normalizeKey(root))

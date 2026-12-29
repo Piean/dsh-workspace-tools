@@ -451,3 +451,57 @@ try {
 } finally {
   await fsp.rm(base, { recursive: true, force: true })
 }
+
+// DSH 0.4 workspace environments: Workspace.path and Workspace.status() are gone,
+// and the main directory comes from ctx.workspaceRegistry.environments.mainDirectory().
+{
+  const base = await fsp.mkdtemp(path.join(os.tmpdir(), 'dsh-workspace-tools-v04-'))
+  const dir = path.join(base, 'env-workspace')
+  await fsp.mkdir(dir, { recursive: true })
+  const canonicalDir = await fsp.realpath(dir)
+  const envMain = new Map()
+  const entity = {
+    id: randomUUID(),
+    defaultEnvironmentId: 'env-1',
+    title: 'Env Workspace',
+    createdAt: new Date().toISOString(),
+    updatedAt: new Date().toISOString(),
+    sessionIds: [],
+    getSessionHeaders: () => [],
+    async setTitle(next) { entity.title = next },
+  }
+  envMain.set(entity.defaultEnvironmentId, canonicalDir)
+  const registry = {
+    get archivedSessionIds() { return [] },
+    list: () => [entity],
+    get: id => id === entity.id ? entity : undefined,
+    environments: { mainDirectory: id => envMain.get(id) },
+    async insertBefore() { return [entity.id] },
+  }
+  const ctx = {
+    workspaceRegistry: registry, sandboxPolicy: {}, logger: { warn() {}, error() {}, info() {} },
+    get: () => undefined,
+    effect() {}, on() { return () => {} },
+    webServer: { register() { return () => {} } },
+    systemPrompt: { getContextOrder: () => 110, context() { return () => {} } },
+  }
+  const host = new WorkspaceManagerHost(ctx, { stateFile: path.join(base, 'settings.json') })
+  try {
+    const init = await host.initializeWorkspace({ workspaceId: entity.id })
+    assert.equal(init.initialized, true)
+    assert.equal(init.path, canonicalDir)
+    assert.equal(init.folderStatus, 'ok')
+    const state = await host.state()
+    assert.equal(state.workspaces[0].path, canonicalDir)
+    assert.equal(state.workspaces[0].folderStatus, 'ok')
+    const memory = await host.writeMemory({ workspaceId: entity.id, content: '# 0.4 memory\n' })
+    assert.match(memory.content, /0\.4 memory/)
+    const preflight = await host.deletePreflight({ workspaceIds: [entity.id] })
+    assert.equal(preflight.canDelete, true, JSON.stringify(preflight.items[0].reasons))
+    assert.equal(preflight.items[0].path, canonicalDir)
+  } finally {
+    host.dispose()
+    await fsp.rm(base, { recursive: true, force: true })
+  }
+  console.log('PASS workspace-manager v0.4 environments: defaultEnvironmentId mainDirectory, no Workspace.path/status')
+}

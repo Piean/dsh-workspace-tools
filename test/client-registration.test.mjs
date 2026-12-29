@@ -78,7 +78,7 @@ for (const key of ['settings.createTitle', 'settings.namedCreateLabel', 'setting
   assert.equal(typeof dictionaries.value.en[key], 'string', `Missing English locale key: ${key}`)
   assert.equal(typeof dictionaries.value.zh[key], 'string', `Missing Chinese locale key: ${key}`)
 }
-const flowNames = ['sidebar.workspaces.directoryFlow', 'conversation.hero.workspace.directoryFlow', 'workspace.picker.directoryFlow']
+const flowNames = ['sidebar.workspaces.directoryFlow', 'conversation.hero.workspace.directoryFlow', 'workspace.picker.directoryFlow', 'workspace.dialogs.directoryFlow']
 for (const name of flowNames) {
   const entry = slots.find(item => item.options.name === name)
   assert.ok(entry, `Directory-flow occupant must be registered: ${name}`)

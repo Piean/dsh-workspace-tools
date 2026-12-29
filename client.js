@@ -1756,7 +1756,7 @@ window.__ModuleLoader__.load({
      * delegates to the same native directory picker the shipped occupant uses.
      */
     function DirectoryFlowBridge(props) {
-      const { open, pickFolder } = props
+      const { open, pickFolder, named = true } = props
       const armed = useRef(false)
       const latest = useRef(props)
       latest.current = props
@@ -1774,7 +1774,7 @@ window.__ModuleLoader__.load({
             try { const next = await api('state'); LAST_SETTINGS = next.settings; STATE_CACHE = next; settings = next.settings }
             catch (error) { latest.current.onError(errorMessage(error)); return }
           }
-          if (settings && settings.namedWorkspaceCreation) {
+          if (named && settings && settings.namedWorkspaceCreation) {
             setOverlay({ kind: 'createWorkspace', workspaceRoot: settings.workspaceRoot || '', onPicked: path => latest.current.onPicked(path), onCancel: () => latest.current.onCancel() })
             return
           }
@@ -1843,10 +1843,15 @@ window.__ModuleLoader__.load({
         ctx.slots.inject('shell.overlay', () => ctx.slots.register({ name: 'shell.overlay', id: 'workspace-manager-overlay', order: 700, locale: NS },
           function WorkspaceManagerGlobalOverlay(props) { return h(Boundary, { title: 'Workspace manager' }, h(OverlayHost, { ...props, localeId, pickFolder, openWorkspace })) }))
         ctx.slots.inject('contextMenu.icon', () => ctx.slots.register({ name: 'contextMenu.icon', key: 'workspaceManager.open' }, WorkspaceMenuIcon))
-        for (const slotName of ['sidebar.workspaces.directoryFlow', 'conversation.hero.workspace.directoryFlow', 'workspace.picker.directoryFlow']) {
+        for (const [slotName, named] of [
+          ['sidebar.workspaces.directoryFlow', true],
+          ['conversation.hero.workspace.directoryFlow', true],
+          ['workspace.picker.directoryFlow', true],
+          ['workspace.dialogs.directoryFlow', false],
+        ]) {
           ctx.slots.inject(slotName, () => ctx.slots.register({ name: slotName, locale: NS, priority: -1 },
             function WorkspaceToolsDirectoryFlow(props) {
-              return h(Boundary, { title: 'Workspace manager' }, h(DirectoryFlowBridge, { ...props, pickFolder }))
+              return h(Boundary, { title: 'Workspace manager' }, h(DirectoryFlowBridge, { ...props, pickFolder, named }))
             }))
         }
         ctx.effect(() => ctx.contextMenus.register({
